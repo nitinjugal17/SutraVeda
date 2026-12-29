@@ -1,0 +1,6 @@
+{
+  "name": "SutraVeda",
+  "description": "Offline Vedic astrology, numerology, palmistry, and face reading with local RAG knowledge base and voice chat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
