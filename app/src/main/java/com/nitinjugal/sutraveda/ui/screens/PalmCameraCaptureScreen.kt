@@ -551,7 +551,7 @@ fun PalmCameraCaptureScreen(
                             .padding(12.dp)
                     ) {
                         Text(
-                            text = "${report?.handElement ?: "Air"} Hand • W ${String.format("%.2f", widthRatio)} : F ${String.format("%.2f", fingerRatio)}",
+                            text = "${report?.handElement ?: "Air"} Hand • W ${String.format(java.util.Locale.US, "%.2f", widthRatio)} : F ${String.format(java.util.Locale.US, "%.2f", fingerRatio)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -713,7 +713,7 @@ fun PalmCameraCaptureScreen(
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Element Ratio Gauges", style = MaterialTheme.typography.titleSmall)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Palm Width (${String.format("%.2f", widthRatio)})", style = MaterialTheme.typography.labelMedium)
+                            Text("Palm Width (${String.format(java.util.Locale.US, "%.2f", widthRatio)})", style = MaterialTheme.typography.labelMedium)
                             Text(if (widthRatio >= 0.80f) "Square Palm" else "Oblong Palm", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                         }
                         Slider(
@@ -723,7 +723,7 @@ fun PalmCameraCaptureScreen(
                             modifier = Modifier.testTag("scanner_width_slider")
                         )
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Finger Length (${String.format("%.2f", fingerRatio)})", style = MaterialTheme.typography.labelMedium)
+                            Text("Finger Length (${String.format(java.util.Locale.US, "%.2f", fingerRatio)})", style = MaterialTheme.typography.labelMedium)
                             Text(if (fingerRatio >= 0.78f) "Long Fingers" else "Short Fingers", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                         }
                         Slider(

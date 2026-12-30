@@ -96,25 +96,66 @@ object LocalLanBridgeClient {
             }.getOrNull()
         }
 
+    /**
+     * Generates a warm, strictly grounded reading using any user-hosted open-source LLM:
+     *   • "ollama"        -> POST {base}/api/chat
+     *   • "openai_compat" -> POST {base}/v1/chat/completions (llama.cpp, LM Studio, vLLM, Jan, KoboldCpp)
+     * Retries once cleanly on transient hiccups and strips <think> reasoning tags if DeepSeek-R1 is used.
+     */
     suspend fun generateOllamaSynthesis(
         config: LocalBridgeConfig,
         systemPrompt: String,
         userPrompt: String
     ): String? = withContext(Dispatchers.IO) {
         if (!config.bridgeEnabled || !isValidHttpUrl(config.ollamaBaseUrl)) return@withContext null
-        runCatching {
-            val payload = JSONObject().apply {
-                put("model", config.ollamaChatModel.ifBlank { "qwen2.5-vl:7b" })
-                put("stream", false)
-                put("messages", JSONArray().apply {
-                    put(JSONObject().put("role", "system").put("content", systemPrompt))
-                    put(JSONObject().put("role", "user").put("content", userPrompt))
-                })
-            }.toString()
-            val resp = httpPostJson("${config.ollamaBaseUrl.trimEnd('/')}/api/chat", payload, 12000)
-                ?: return@withContext null
-            JSONObject(resp).optJSONObject("message")?.optString("content")?.takeIf { it.isNotBlank() }
-        }.getOrNull()
+        val base = config.ollamaBaseUrl.trimEnd('/')
+        val model = config.ollamaChatModel.ifBlank { "qwen2.5:7b-instruct" }
+        val temp = config.temperature.coerceIn(0.1f, 1.0f).toDouble()
+
+        repeat(2) { attempt ->
+            val rawText = runCatching {
+                if (config.llmProvider.equals("openai_compat", ignoreCase = true)) {
+                    val endpoint = if (base.endsWith("/v1")) "$base/chat/completions" else "$base/v1/chat/completions"
+                    val payload = JSONObject().apply {
+                        put("model", model)
+                        put("temperature", temp)
+                        put("stream", false)
+                        put("messages", JSONArray().apply {
+                            put(JSONObject().put("role", "system").put("content", systemPrompt))
+                            put(JSONObject().put("role", "user").put("content", userPrompt))
+                        })
+                    }.toString()
+                    val resp = httpPostJson(endpoint, payload, 18000) ?: return@runCatching null
+                    JSONObject(resp)
+                        .optJSONArray("choices")
+                        ?.optJSONObject(0)
+                        ?.optJSONObject("message")
+                        ?.optString("content")
+                } else {
+                    val payload = JSONObject().apply {
+                        put("model", model)
+                        put("stream", false)
+                        put("options", JSONObject().put("temperature", temp))
+                        put("messages", JSONArray().apply {
+                            put(JSONObject().put("role", "system").put("content", systemPrompt))
+                            put(JSONObject().put("role", "user").put("content", userPrompt))
+                        })
+                    }.toString()
+                    val resp = httpPostJson("$base/api/chat", payload, 18000) ?: return@runCatching null
+                    JSONObject(resp).optJSONObject("message")?.optString("content")
+                }
+            }.getOrNull()
+
+            if (!rawText.isNullOrBlank()) {
+                // Strip optional DeepSeek-R1 <think>...</think> blocks so users hear only the warm final reading
+                val cleaned = rawText.replace(Regex("(?s)<think>.*?</think>"), "").trim()
+                if (cleaned.isNotBlank()) return@withContext cleaned
+            }
+            if (attempt == 0) {
+                runCatching { kotlinx.coroutines.delay(250) }
+            }
+        }
+        null
     }
 
     suspend fun callRemoteMcpTool(

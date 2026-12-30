@@ -93,29 +93,46 @@ fun ChartsStudioScreen(
     onPalmCapturedBitmap: (Bitmap) -> Unit = {},
     faceCapturedBitmap: Bitmap? = null,
     onFaceCapturedBitmap: (Bitmap) -> Unit = {},
-    profile: BirthProfile? = null
+    profile: BirthProfile? = null,
+    onToggleSimpleMode: () -> Unit = {}
 ) {
     var activeDomain by remember { mutableStateOf(DomainType.JYOTISH) }
 
+    val strings = com.nitinjugal.sutraveda.engine.LocalAppStrings.current
     Column(
         modifier = modifier
             .fillMaxSize()
             .widthIn(max = 820.dp)
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-            Text(
-                text = "Multi-Domain Studio",
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Text(
-                text = if (summary != null) {
-                    "4 offline extractors synchronized in ${summary.totalParallelMs} ms"
-                } else {
-                    "Deterministic Jyotish, Anka, Palm & Face modules"
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = strings.chartsTitle,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = strings.chartsSubtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                SimpleModeToggleChip(onToggle = onToggleSimpleMode)
+            }
+            Spacer(Modifier.height(8.dp))
+            ItihasaShlokaBanner(
+                topic = when (activeDomain) {
+                    DomainType.JYOTISH -> "dasha"
+                    DomainType.NUMEROLOGY -> "study"
+                    DomainType.PALMISTRY -> "career"
+                    DomainType.FACE_READING -> "love"
                 },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                mahadashaPlanet = summary?.jyotish?.currentMahadasha.orEmpty()
             )
         }
 
@@ -132,8 +149,14 @@ fun ChartsStudioScreen(
                     selected = selected,
                     onClick = { activeDomain = domain },
                     label = {
+                        val dLabel = when (domain) {
+                            DomainType.JYOTISH -> strings.domainJyotish
+                            DomainType.NUMEROLOGY -> strings.domainAnka
+                            DomainType.PALMISTRY -> strings.domainPalm
+                            DomainType.FACE_READING -> strings.domainFace
+                        }
                         Text(
-                            text = domain.shortLabel,
+                            text = dLabel,
                             style = MaterialTheme.typography.labelLarge,
                             maxLines = 1
                         )
@@ -173,12 +196,12 @@ fun ChartsStudioScreen(
                             modifier = Modifier.size(36.dp)
                         )
                         Text(
-                            text = "Generate Your Offline Charts",
+                            text = strings.chartsEmptyTitle,
                             style = MaterialTheme.typography.headlineMedium,
                             textAlign = TextAlign.Center
                         )
                         Text(
-                            text = "Enter your birth date, time, and city once to run all four Vedic engines simultaneously on-device.",
+                            text = strings.chartsEmptyBody,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -188,13 +211,13 @@ fun ChartsStudioScreen(
                                 onClick = onLoadSample,
                                 modifier = Modifier.testTag("studio_load_sample_btn")
                             ) {
-                                Text("Sample Chart")
+                                Text(strings.sampleChartBtn)
                             }
                             Button(
                                 onClick = onOpenProfile,
                                 modifier = Modifier.testTag("studio_open_profile_btn")
                             ) {
-                                Text("Enter Birth Info")
+                                Text(strings.enterBirthInfoBtn)
                             }
                         }
                     }
@@ -249,20 +272,45 @@ private fun JyotishPanel(report: JyotishReport, profile: BirthProfile? = null) {
     ) {
         // Key Metrics Row
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                StatPillCard("Lagna", report.lagnaSignName, "${String.format("%.1f", report.lagnaDegree)}° • ${report.lagnaNakshatra}", Modifier.weight(1f))
-                StatPillCard("Moon", report.moonSign, "${report.janmaNakshatra} P${report.janmaPada}", Modifier.weight(1f))
-                StatPillCard(
-                    "Dasha",
-                    report.currentMahadasha,
-                    buildString {
-                        append(report.currentAntardasha)
-                        if (report.currentPratyantardasha.isNotBlank()) append(" / ${report.currentPratyantardasha}")
-                    },
-                    Modifier.weight(1f)
+            val simple = com.nitinjugal.sutraveda.engine.LocalSimpleMode.current
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    StatPillCard(
+                        if (simple) "Lagna (Rising)" else "Lagna",
+                        report.lagnaSignName,
+                        "${String.format(java.util.Locale.US, "%.1f", report.lagnaDegree)}° • ${report.lagnaNakshatra}",
+                        Modifier.weight(1f)
+                    )
+                    StatPillCard(
+                        if (simple) "Moon (Mind)" else "Moon",
+                        report.moonSign,
+                        "${report.janmaNakshatra} P${report.janmaPada}",
+                        Modifier.weight(1f)
+                    )
+                    StatPillCard(
+                        if (simple) "Dasha (Chapter)" else "Dasha",
+                        report.currentMahadasha,
+                        buildString {
+                            append(report.currentAntardasha)
+                            if (report.currentPratyantardasha.isNotBlank()) append(" / ${report.currentPratyantardasha}")
+                        },
+                        Modifier.weight(1f)
+                    )
+                }
+                PlainTermsCard(
+                    title = "Quick Guide — What These Terms Mean",
+                    items = listOf(
+                        "Lagna" to "Rising Sign (outer style & life start)",
+                        "Moon Sign" to "Emotional heart & daily mood",
+                        "Nakshatra" to "Birth Star (1 of 27 star groups)",
+                        "P1–P4" to "Fine quarter slice of your star",
+                        "Dasha" to "Current planetary life chapter",
+                        "D1 / D9 / D10" to "Birth / Marriage / Career charts",
+                        "SAV 337" to "Total house points (28+ = strong)"
+                    )
                 )
             }
         }
@@ -708,9 +756,14 @@ private fun JyotishPanel(report: JyotishReport, profile: BirthProfile? = null) {
             }
         }
 
-        // Collapsible OpenJyotish 31-Section JSON Output
+        // Parashara Pro (Shadbala, Bhavabala, Shodhya Pinda, Avasthas, Karakas, Past/Present/Future) & Lal Kitab Studio
         item {
-            CollapsibleJsonCard("OpenJyotish 31-Section JSON", report.jsonPayload, showJson) {
+            ParasharaProAndLalKitabCard(profile = profile, report = report)
+        }
+
+        // Collapsible Classical Jyotisha Record
+        item {
+            CollapsibleJsonCard("Classical Jyotisha Record (Advanced)", report.jsonPayload, showJson) {
                 showJson = !showJson
             }
         }
@@ -763,7 +816,7 @@ private fun NumerologyPanel(report: NumerologyReport, profile: BirthProfile? = n
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Name Vibration Systems", style = MaterialTheme.typography.titleLarge)
                     Text(
-                        text = "Chaldean Compound: ${report.chaldeanTotal} → Root ${report.chaldeanSingle}",
+                        text = "Anka Name Number: ${report.chaldeanTotal} → Root ${report.chaldeanSingle}",
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -908,7 +961,7 @@ private fun NumerologyPanel(report: NumerologyReport, profile: BirthProfile? = n
         }
 
         item {
-            CollapsibleJsonCard("ank_jyotish JSON Output", report.jsonPayload, showJson) {
+            CollapsibleJsonCard("Anka Jyotish Record (Advanced)", report.jsonPayload, showJson) {
                 showJson = !showJson
             }
         }

@@ -343,7 +343,7 @@ fun VoiceOrbWithVisualizerStage(
 
         val headline = when {
             voiceStatus.isListening -> "Listening offline..."
-            voiceStatus.isSpeaking -> "Speaking (${describeVoicePitch(speechPitch)} • ${String.format("%.2f", speechPitch)}x)..."
+            voiceStatus.isSpeaking -> "Speaking (${describeVoicePitch(speechPitch)} • ${String.format(java.util.Locale.US, "%.2f", speechPitch)}x)..."
             !permissionDeniedNote.isNullOrBlank() -> permissionDeniedNote
             !voiceStatus.statusNote.isNullOrBlank() -> voiceStatus.statusNote
             else -> "Tap the orb and speak"
@@ -509,7 +509,7 @@ fun VoicePitchCurvePreview(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "${String.format("%.2f", pitch)}x pitch",
+                    text = "${String.format(java.util.Locale.US, "%.2f", pitch)}x pitch",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -649,7 +649,7 @@ fun VoiceSettingsPanel(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "Pitch ${String.format("%.2f", voiceSettings.speechPitch)}x",
+                    text = "Pitch ${String.format(java.util.Locale.US, "%.2f", voiceSettings.speechPitch)}x",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.width(72.dp)
@@ -671,7 +671,7 @@ fun VoiceSettingsPanel(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "Speed ${String.format("%.2f", voiceSettings.speechRate)}x",
+                    text = "Speed ${String.format(java.util.Locale.US, "%.2f", voiceSettings.speechRate)}x",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.width(72.dp)

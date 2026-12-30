@@ -89,7 +89,7 @@ object NumerologyEngine {
         val pythExpression = reduceSingle(pythTotal)
 
         // Lo Shu 3x3 grid frequencies from DOB digits + Moolank + Bhagyank
-        val digitsString = String.format("%02d%02d%04d", profile.day, profile.month, profile.year)
+        val digitsString = String.format(java.util.Locale.US, "%02d%02d%04d", profile.day, profile.month, profile.year)
         val counts = mutableMapOf<Int, Int>().apply {
             for (n in 1..9) put(n, 0)
         }

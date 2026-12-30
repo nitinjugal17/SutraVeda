@@ -104,6 +104,83 @@ object SeedKnowledgeBase {
             tags = "facts interpretation vedastro libreyotish confounding bias dataset",
             content = "Separate verified astronomical JSON facts (longitudes, nakshatra padas, dasha dates, 337 bindu totals) from classical Shastra commentary. Real birth-time and life-event datasets carry time-rounding, geographic, and survivorship bias—treat classifiers as exploratory research, never deterministic proof."
         ),
+        KnowledgeChunkEntity(
+            domain = "jyotish",
+            sourceTitle = "OurNakshatra Core QA • 9 Grahas Dignity & Exaltation",
+            tags = "graha sun moon mars mercury jupiter venus saturn rahu ketu exaltation debilitation combustion",
+            content = "Q: What are classical BPHS exaltation/debilitation signs and combustion orbs for the Grahas? A: Sun exalts in Aries (deb. Libra); Moon Taurus (deb. Scorpio); Mars Capricorn (deb. Cancer, asta 17°); Mercury Virgo (deb. Pisces, asta 14°/12° Rx); Jupiter Cancer (deb. Capricorn, asta 11°); Venus Pisces (deb. Virgo, asta 10°/8° Rx); Saturn Libra (deb. Aries, asta 15°); Rahu/Ketu follow sign lord dispositors in Parashari whole-sign analysis.",
+            sourceDataset = "OurNakshatra Core QA"
+        ),
+        KnowledgeChunkEntity(
+            domain = "jyotish",
+            sourceTitle = "OurNakshatra Core QA • 27 Nakshatras (Band 1–9)",
+            tags = "nakshatra ashwini bharani krittika rohini mrigashira ardra punarvasu pushya ashlesha pada",
+            content = "Q: What rulers govern Nakshatras 1–9 in Vimshottari? A: Ashwini (Ketu, Aries), Bharani (Venus, Aries), Krittika (Sun, Aries–Taurus), Rohini (Moon, Taurus), Mrigashira (Mars, Taurus–Gemini), Ardra (Rahu, Gemini), Punarvasu (Jupiter, Gemini–Cancer), Pushya (Saturn, Cancer), Ashlesha (Mercury, Cancer). Each spans 13°20' with 4 padas of 3°20'.",
+            sourceDataset = "OurNakshatra Core QA"
+        ),
+        KnowledgeChunkEntity(
+            domain = "jyotish",
+            sourceTitle = "OurNakshatra Core QA • 27 Nakshatras (Band 10–18)",
+            tags = "nakshatra magha phalguni hasta chitra swati vishakha anuradha jyeshtha pada",
+            content = "Q: What rulers govern Nakshatras 10–18? A: Magha (Ketu, Leo), Purva Phalguni (Venus, Leo), Uttara Phalguni (Sun, Leo–Virgo), Hasta (Moon, Virgo), Chitra (Mars, Virgo–Libra), Swati (Rahu, Libra), Vishakha (Jupiter, Libra–Scorpio), Anuradha (Saturn, Scorpio), Jyeshtha (Mercury, Scorpio). Nakshatra ruler defines the starting Mahadasha lord.",
+            sourceDataset = "OurNakshatra Core QA"
+        ),
+        KnowledgeChunkEntity(
+            domain = "jyotish",
+            sourceTitle = "OurNakshatra Core QA • 27 Nakshatras (Band 19–27)",
+            tags = "nakshatra mula ashadha shravana dhanishta shatabhisha bhadrapada revati pada",
+            content = "Q: What rulers govern Nakshatras 19–27? A: Mula (Ketu, Sagittarius), Purva Ashadha (Venus, Sagittarius), Uttara Ashadha (Sun, Sagittarius–Capricorn), Shravana (Moon, Capricorn), Dhanishta (Mars, Capricorn–Aquarius), Shatabhisha (Rahu, Aquarius), Purva Bhadrapada (Jupiter, Aquarius–Pisces), Uttara Bhadrapada (Saturn, Pisces), Revati (Mercury, Pisces). Each pada maps directly to a D9 Navamsa sign.",
+            sourceDataset = "OurNakshatra Core QA"
+        ),
+        KnowledgeChunkEntity(
+            domain = "jyotish",
+            sourceTitle = "OurNakshatra Core QA • Doshas & Classical Bhanga",
+            tags = "dosha mangal kuja kala sarpa kemadruma pitra cancellation bhanga",
+            content = "Q: How should classical doshas be assessed without fear-mongering? A: Always check cancellations (Bhanga) before interpreting a dosha: Mangal/Kuja Dosha (Mars in 1,2,4,7,8,12) is neutralized by own/exalted sign, Jupiter aspect, or mutual chart matching. Kemadruma Yoga (no planets flanking Moon) is cancelled if planets occupy Kendras from Lagna or Moon. Kala Sarpa checks require verifying strict degree inclusion inside Rahu–Ketu.",
+            sourceDataset = "OurNakshatra Core QA"
+        ),
+        KnowledgeChunkEntity(
+            domain = "jyotish",
+            sourceTitle = "OurNakshatra Core QA • Ephemeris & Ayanamsha Tags",
+            tags = "ayanamsha lahiri raman kp tropical whole-sign sripati placidus ephemeris",
+            content = "Q: Why tag ayanamsha and chart system on every RAG passage? A: Mixing Western Tropical (0° Aries at vernal equinox) with Vedic Sidereal (Lahiri/Chitrapaksha, ~24° precession shift) corrupts sign lordship, exaltation, and transit interpretation. KP uses Krishnamurti ayanamsha + Placidus cusps; Parashari uses Lahiri + whole-sign Bhavas.",
+            sourceDataset = "OurNakshatra Core QA"
+        ),
+        KnowledgeChunkEntity(
+            domain = "jyotish",
+            sourceTitle = "Deva Keralam / Chandra Kala Nadi • 150 Nadi Amshas (D150)",
+            tags = "nadi amsha d150 deva keralam chandra kala vasudha parameshwari poorva uttara bhaga 12 arcmin",
+            content = "Deva Keralam divides every 30° sign into 150 Nadi Amshas of 12 arc-minutes (each split into 6' Poorva & Uttara Bhaga = 300 micro-divisions per sign). Movable (Chara) signs count 1→150 (Vasudha to Parameshwari); Fixed (Sthira) signs count reverse 150→1; Dual (Dwiswabhava) signs begin at 15° as #76→150 and wrap 0°→15° as #1→75.",
+            sourceDataset = "Deva Keralam / Nadi Corpus"
+        ),
+        KnowledgeChunkEntity(
+            domain = "jyotish",
+            sourceTitle = "Bhrigu Nandi Nadi (R.G. Rao) • Trines, Enclosures & Retrograde",
+            tags = "bhrigu nandi nadi bnn rg rao jeeva jupiter karma saturn 1-5-9 trine 2nd 12th retrograde vakri",
+            content = "In Bhrigu Nandi Nadi, Jupiter is Jeeva (self/life force) and Saturn is Karma (career/work). Planets in 1-5-9 elemental trines merge as conjunct in ascending degree order; 2nd sign shows future/support and 12th shows past/root. Retrograde (Vakri) planets link backward into the previous sign. Jupiter (12y) and Saturn (30y) transits trigger events.",
+            sourceDataset = "Bhrigu Nandi Nadi Corpus"
+        ),
+        KnowledgeChunkEntity(
+            domain = "jyotish",
+            sourceTitle = "Nakshatra Nadi • 12-House Event Combinations",
+            tags = "nakshatra nadi stellar marriage 2 7 11 career 2 6 10 11 education 4 9 11 travel 3 9 12 property",
+            content = "Nakshatra Nadi checks active Dasha/Bhukti Star Lords against canonical house combinations: Marriage = 2-7-11 (obstacles 1-6-10); Salaried Career = 2-6-10-11; Business = 2-7-10-11; Education = 4-9-11; Foreign Travel = 3-9-12; Property = 4-11-12; Wealth = 2-6-11; Vitality/Recovery = 1-5-11.",
+            sourceDataset = "Nakshatra Nadi Corpus"
+        ),
+        KnowledgeChunkEntity(
+            domain = "jyotish",
+            sourceTitle = "Vaitheeswaran Koil / Agastya Nadi • 16 Kandams & 108 Thumbprints",
+            tags = "agastya nadi kandam vaitheeswaran koil shanti diksha aushadha gnana thumbprint shankha chakra padma matsya",
+            content = "Traditional palm-leaf Nadi archives index manuscripts by 108 thumbprint categories (Angushta Rekha: Right thumb Surya Nadi for men, Left thumb Chandra Nadi for women; Chakra/whorl, Shankha/conch loop, Padma/arch, Matsya/twin loop). The 16 Kandams span 1–12 life chapters plus Shanti (13, karma parihara), Diksha (14, mantra/raksha), Aushadha (15, Siddha wellness), and Dasa-Bhukti/Gnana (16).",
+            sourceDataset = "Agastya Nadi Corpus"
+        ),
+        KnowledgeChunkEntity(
+            domain = "jyotish",
+            sourceTitle = "Muhurtha Chintamani • Adi, Madhya, Antya Nadi & Dosha Parihara",
+            tags = "nadi dosha adi madhya antya vata pitta kapha ashwini bharani krittika cancellation parihara ashtakoota",
+            content = "The 27 Nakshatras map 9-9-9 to Adi (Vata), Madhya (Pitta), and Antya (Kapha) Nadis. Same Nadi triggers Nadi Dosha (0/8 pts), but classical Parihara cancels/restores it if: (1) Same Moon Rashi with different Nakshatras, (2) Same Nakshatra in different Rashis, (3) Same Nakshatra with different Padas, or (4) Same/friendly Moon-sign lordship.",
+            sourceDataset = "Muhurtha Chintamani / Nadi Corpus"
+        ),
 
         // === NUMEROLOGY (/kb/numerology/) ===
         KnowledgeChunkEntity(

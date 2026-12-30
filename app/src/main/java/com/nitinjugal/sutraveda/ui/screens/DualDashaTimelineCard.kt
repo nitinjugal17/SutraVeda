@@ -25,7 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CompareArrows
+import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.ExpandLess
@@ -208,7 +208,7 @@ fun DualDashaTimelineCard(
                         onClick = { mode = m; copiedNote = false },
                         label = { Text(m.label) },
                         leadingIcon = if (m == DashaTimelineMode.DUAL) {
-                            { Icon(Icons.Filled.CompareArrows, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                            { Icon(Icons.AutoMirrored.Filled.CompareArrows, contentDescription = null, modifier = Modifier.size(16.dp)) }
                         } else null,
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -366,7 +366,7 @@ private fun ProportionalTimelineBar(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${String.format("%.1f", seg.years)}y",
+                            text = "${String.format(java.util.Locale.US, "%.1f", seg.years)}y",
                             fontSize = 9.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -523,7 +523,7 @@ private fun VimshottariMahaItem(
                         StatusChip(if (maha.isCurrent) "ACTIVE" else mStatus, maha.isCurrent)
                     }
                     Text(
-                        text = "${maha.startDateStr} – ${maha.endDateStr} (${String.format("%.1f", maha.durationYears)} yrs)",
+                        text = "${maha.startDateStr} – ${maha.endDateStr} (${String.format(java.util.Locale.US, "%.1f", maha.durationYears)} yrs)",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -570,7 +570,7 @@ private fun VimshottariMahaItem(
                                             color = if (antar.isCurrent) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
-                                            text = "${antar.startDateStr} – ${antar.endDateStr} (${String.format("%.1f", antar.durationMonths)} mo)",
+                                            text = "${antar.startDateStr} – ${antar.endDateStr} (${String.format(java.util.Locale.US, "%.1f", antar.durationMonths)} mo)",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -745,7 +745,7 @@ private fun YoginiMahaItem(
                         StatusChip(if (period.isCurrent) "ACTIVE" else period.quality, period.isCurrent)
                     }
                     Text(
-                        text = "${period.startDateStr} – ${period.endDateStr} (${String.format("%.1f", period.durationYears)} yrs) • $status",
+                        text = "${period.startDateStr} – ${period.endDateStr} (${String.format(java.util.Locale.US, "%.1f", period.durationYears)} yrs) • $status",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -790,7 +790,7 @@ private fun YoginiMahaItem(
                                             color = if (a.isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
-                                            text = "${a.startDateStr} – ${a.endDateStr} (${String.format("%.1f", a.durationMonths)} mo)",
+                                            text = "${a.startDateStr} – ${a.endDateStr} (${String.format(java.util.Locale.US, "%.1f", a.durationMonths)} mo)",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )

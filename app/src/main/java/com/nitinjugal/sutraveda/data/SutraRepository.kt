@@ -32,13 +32,26 @@ class SutraRepository(private val database: SutraDatabase) {
         database.relationshipAnalysisDao().observeAnalysesForPrimary(primaryId)
 
     suspend fun ensureSeeded() {
-        if (database.knowledgeDao().getChunkCount() == 0) {
+        val existingChunks = database.knowledgeDao().getAllChunksOnce()
+        if (existingChunks.isEmpty()) {
             val enriched = SeedKnowledgeBase.initialChunks.map { c ->
                 val folder = folderForDomain(c.domain)
                 val vec = LocalRagEngine.computeLocalEmbeddingJson("${c.tags} ${c.sourceTitle} ${c.content}")
                 c.copy(folderPath = folder, vectorJson = vec)
             }
             database.knowledgeDao().insertChunks(enriched)
+        } else {
+            // Non-destructively add newly introduced curated seed chunks on app upgrade
+            val existingTitles = existingChunks.map { it.sourceTitle }.toSet()
+            val missing = SeedKnowledgeBase.initialChunks.filter { it.sourceTitle !in existingTitles }
+            if (missing.isNotEmpty()) {
+                val enriched = missing.map { c ->
+                    val folder = folderForDomain(c.domain)
+                    val vec = LocalRagEngine.computeLocalEmbeddingJson("${c.tags} ${c.sourceTitle} ${c.content}")
+                    c.copy(folderPath = folder, vectorJson = vec)
+                }
+                database.knowledgeDao().insertChunks(enriched)
+            }
         }
         // Ensure at least one profile is marked primary if profiles exist (e.g., post-migration)
         val existing = database.birthProfileDao().getAllProfilesOnce()
@@ -202,32 +215,40 @@ class SutraRepository(private val database: SutraDatabase) {
         domain: String,
         title: String,
         content: String,
-        externalEmbeddingJson: String? = null
+        externalEmbeddingJson: String? = null,
+        ayanamsha: String = "Lahiri / Chitrapaksha",
+        chartSystem: String = "Sidereal Whole-Sign",
+        sourceDataset: String = "User Import"
     ): Int {
-        val sections = content.replace("\r\n", "\n")
-            .split(Regex("\n\\s*\n"))
-            .map { it.trim() }
-            .filter { it.length >= 20 }
-
-        val blocks = if (sections.isEmpty()) {
-            listOf(content.trim().take(600)).filter { it.isNotEmpty() }
+        val folder = folderForDomain(domain)
+        val qaPairs = parseStructuredQaPairs(content)
+        val blocks = if (qaPairs.isNotEmpty()) {
+            qaPairs.take(80)
         } else {
-            val grouped = mutableListOf<String>()
-            val current = StringBuilder()
-            for (item in sections) {
-                if (current.length + item.length > 500 && current.isNotEmpty()) {
-                    grouped.add(current.toString().trim())
-                    current.clear()
+            val sections = content.replace("\r\n", "\n")
+                .split(Regex("\n\\s*\n"))
+                .map { it.trim() }
+                .filter { it.length >= 20 }
+
+            if (sections.isEmpty()) {
+                listOf(content.trim().take(600)).filter { it.isNotEmpty() }
+            } else {
+                val grouped = mutableListOf<String>()
+                val current = StringBuilder()
+                for (item in sections) {
+                    if (current.length + item.length > 500 && current.isNotEmpty()) {
+                        grouped.add(current.toString().trim())
+                        current.clear()
+                    }
+                    if (current.isNotEmpty()) current.append("\n\n")
+                    current.append(item)
                 }
-                if (current.isNotEmpty()) current.append("\n\n")
-                current.append(item)
+                if (current.isNotEmpty()) grouped.add(current.toString().trim())
+                grouped.take(50)
             }
-            if (current.isNotEmpty()) grouped.add(current.toString().trim())
-            grouped.take(50)
         }
 
         if (blocks.isEmpty()) return 0
-        val folder = folderForDomain(domain)
 
         val records = blocks.mapIndexed { i, text ->
             val tagWords = text.lowercase()
@@ -240,20 +261,65 @@ class SutraRepository(private val database: SutraDatabase) {
             val vec = if (i == 0 && !externalEmbeddingJson.isNullOrBlank()) {
                 externalEmbeddingJson
             } else {
-                LocalRagEngine.computeLocalEmbeddingJson("$domain $tagWords $text")
+                LocalRagEngine.computeLocalEmbeddingJson("$domain $ayanamsha $chartSystem $tagWords $text")
             }
             KnowledgeChunkEntity(
                 domain = domain,
-                sourceTitle = if (blocks.size == 1) title else "$title • Section ${i + 1}",
+                sourceTitle = if (blocks.size == 1) title else "$title • ${if (qaPairs.isNotEmpty()) "QA" else "Section"} ${i + 1}",
                 tags = "$domain custom $tagWords",
                 content = text,
                 isUserImported = true,
                 folderPath = folder,
-                vectorJson = vec
+                vectorJson = vec,
+                ayanamsha = ayanamsha,
+                chartSystem = chartSystem,
+                sourceDataset = sourceDataset
             )
         }
         database.knowledgeDao().insertChunks(records)
         return records.size
+    }
+
+    /**
+     * Parses JSON array or JSONL Q&A datasets (e.g., OurNakshatra/ournakshatra-vedic-astrology-core
+     * using question/answer, instruction/response, or prompt/completion keys).
+     */
+    private fun parseStructuredQaPairs(raw: String): List<String> {
+        val trimmed = raw.trim()
+        val parsed = mutableListOf<String>()
+
+        fun extractFromObj(obj: JSONObject): String? {
+            val q = listOf("question", "instruction", "prompt", "query")
+                .firstNotNullOfOrNull { key -> obj.optString(key).trim().takeIf { it.isNotEmpty() } }
+            val a = listOf("answer", "response", "output", "completion")
+                .firstNotNullOfOrNull { key -> obj.optString(key).trim().takeIf { it.isNotEmpty() } }
+            return when {
+                q != null && a != null -> "Q: $q\nA: $a"
+                a != null -> a
+                q != null -> q
+                else -> null
+            }
+        }
+
+        if (trimmed.startsWith("[")) {
+            runCatching {
+                val arr = org.json.JSONArray(trimmed)
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    extractFromObj(obj)?.let { parsed.add(it) }
+                }
+            }
+        } else if (trimmed.startsWith("{")) {
+            trimmed.lineSequence()
+                .map { it.trim() }
+                .filter { it.startsWith("{") && it.endsWith("}") }
+                .forEach { line ->
+                    runCatching {
+                        extractFromObj(JSONObject(line))?.let { parsed.add(it) }
+                    }
+                }
+        }
+        return parsed
     }
 
     private fun folderForDomain(domain: String): String = when (domain) {

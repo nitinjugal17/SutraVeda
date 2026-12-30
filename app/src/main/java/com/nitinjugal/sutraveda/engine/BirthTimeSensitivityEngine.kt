@@ -5,6 +5,7 @@ import com.nitinjugal.sutraveda.model.JyotishReport
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
+import java.util.Locale
 import kotlin.math.min
 
 data class SensitivityMetric(
@@ -98,16 +99,41 @@ object BirthTimeSensitivityEngine {
         val baseD60 = vargaLagna(base, "D60")
         val baseMoonPada = moonPadaKey(base)
 
-        val earlierD1 = findShift(profile, -1) { it.lagnaSignName != baseD1 }
-        val laterD1 = findShift(profile, +1) { it.lagnaSignName != baseD1 }
-        val earlierD9 = findShift(profile, -1) { vargaLagna(it, "D9") != baseD9 }
-        val laterD9 = findShift(profile, +1) { vargaLagna(it, "D9") != baseD9 }
-        val earlierD10 = findShift(profile, -1) { vargaLagna(it, "D10") != baseD10 }
-        val laterD10 = findShift(profile, +1) { vargaLagna(it, "D10") != baseD10 }
-        val earlierD60 = findShift(profile, -1) { vargaLagna(it, "D60") != baseD60 }
-        val laterD60 = findShift(profile, +1) { vargaLagna(it, "D60") != baseD60 }
-        val earlierMoon = findShift(profile, -1) { moonPadaKey(it) != baseMoonPada }
-        val laterMoon = findShift(profile, +1) { moonPadaKey(it) != baseMoonPada }
+        // Single fast sweep in each direction (no full Dasha/Ashtakavarga/JSON recomputation)
+        var earlierD1: Int? = null
+        var earlierD9: Int? = null
+        var earlierD10: Int? = null
+        var earlierD60: Int? = null
+        var earlierMoon: Int? = null
+        var laterD1: Int? = null
+        var laterD9: Int? = null
+        var laterD10: Int? = null
+        var laterD60: Int? = null
+        var laterMoon: Int? = null
+
+        for (step in STEP_OFFSETS_MIN) {
+            if (earlierD1 == null || earlierD9 == null || earlierD10 == null || earlierD60 == null || earlierMoon == null) {
+                val c = VedicAstrologyEngine.computeFastSensitivityCusps(shiftProfileMinutes(profile, -step))
+                if (earlierD1 == null && c.d1Sign != baseD1) earlierD1 = step
+                if (earlierD9 == null && c.d9Lagna != baseD9) earlierD9 = step
+                if (earlierD10 == null && c.d10Lagna != baseD10) earlierD10 = step
+                if (earlierD60 == null && c.d60Lagna != baseD60) earlierD60 = step
+                if (earlierMoon == null && c.moonNakPada != baseMoonPada) earlierMoon = step
+            }
+            if (laterD1 == null || laterD9 == null || laterD10 == null || laterD60 == null || laterMoon == null) {
+                val c = VedicAstrologyEngine.computeFastSensitivityCusps(shiftProfileMinutes(profile, step))
+                if (laterD1 == null && c.d1Sign != baseD1) laterD1 = step
+                if (laterD9 == null && c.d9Lagna != baseD9) laterD9 = step
+                if (laterD10 == null && c.d10Lagna != baseD10) laterD10 = step
+                if (laterD60 == null && c.d60Lagna != baseD60) laterD60 = step
+                if (laterMoon == null && c.moonNakPada != baseMoonPada) laterMoon = step
+            }
+            if (earlierD1 != null && earlierD9 != null && earlierD10 != null && earlierD60 != null && earlierMoon != null &&
+                laterD1 != null && laterD9 != null && laterD10 != null && laterD60 != null && laterMoon != null
+            ) {
+                break
+            }
+        }
 
         fun makeMetric(
             code: String,
@@ -168,26 +194,13 @@ object BirthTimeSensitivityEngine {
 
         return BirthTimeSensitivityReport(
             overallRating = overallRating,
-            ayanamsha = "Lahiri (Chitrapaksha) — ${String.format("%.4f", base.ayanamsaDeg)}°",
+            ayanamsha = "Lahiri (Chitrapaksha) — ${String.format(Locale.US, "%.4f", base.ayanamsaDeg)}°",
             chartSystem = "Sidereal Whole-Sign (Parashari D1–D60)",
             checkedWindowMin = STEP_OFFSETS_MIN.last(),
             metrics = metrics,
             summaryAdvice = advice,
             baselineProfileUsed = "${profile.formattedDate()} ${profile.formattedTime()} UTC${profile.formattedTz()} (${profile.cityName})"
         )
-    }
-
-    private fun findShift(
-        profile: BirthProfile,
-        direction: Int,
-        changed: (JyotishReport) -> Boolean
-    ): Int? {
-        for (step in STEP_OFFSETS_MIN) {
-            val shifted = shiftProfileMinutes(profile, step * direction)
-            val rep = VedicAstrologyEngine.analyze(shifted)
-            if (changed(rep)) return step
-        }
-        return null
     }
 
     /**
@@ -205,7 +218,7 @@ object BirthTimeSensitivityEngine {
             put("architecture", "deterministic_math + curated_local_rag + mcp_tool_grounding")
             put("ephemeris_conventions", JSONObject().apply {
                 put("ayanamsha", "Lahiri / Chitrapaksha")
-                put("ayanamsha_deg", String.format("%.4f", report.ayanamsaDeg).toDouble())
+                put("ayanamsha_deg", String.format(Locale.US, "%.4f", report.ayanamsaDeg).toDouble())
                 put("zodiac", "Sidereal (Nirayana)")
                 put("house_system", "Whole-Sign (Parashari)")
                 put("dasha_systems", JSONArray(listOf("Vimshottari (120y)", "Yogini (36y)", "Jaimini Chara", "Ashtottari (108y)")))
@@ -213,12 +226,12 @@ object BirthTimeSensitivityEngine {
             put("astronomical_facts", JSONObject().apply {
                 put("profile", profile?.let { "${it.fullName} • ${it.formattedDate()} ${it.formattedTime()} UTC${it.formattedTz()} • ${it.cityName}" } ?: "Active chart")
                 put("lagna_sign", report.lagnaSignName)
-                put("lagna_degree", String.format("%.2f", report.lagnaDegree).toDouble())
+                put("lagna_degree", String.format(Locale.US, "%.2f", report.lagnaDegree).toDouble())
                 put("moon_sign", report.moonSign)
-                put("moon_degree_in_sign", moon?.let { String.format("%.2f", it.degreeInSign).toDouble() } ?: 0.0)
+                put("moon_degree_in_sign", moon?.let { String.format(Locale.US, "%.2f", it.degreeInSign).toDouble() } ?: 0.0)
                 put("janma_nakshatra", "${report.janmaNakshatra} Pada ${report.janmaPada}")
                 put("sun_sign", report.sunSign)
-                put("sun_degree_in_sign", sun?.let { String.format("%.2f", it.degreeInSign).toDouble() } ?: 0.0)
+                put("sun_degree_in_sign", sun?.let { String.format(Locale.US, "%.2f", it.degreeInSign).toDouble() } ?: 0.0)
                 put("sarvashtakavarga_total_bindus", av.grandTotal)
             })
             put("interpretive_framing", JSONObject().apply {
@@ -232,6 +245,106 @@ object BirthTimeSensitivityEngine {
                 put("OurNakshatra/ournakshatra-vedic-astrology-core (602 Q&A rule grounding pattern)")
             })
             put("research_confounding_disclaimer", "Real-world birth-time + life-event datasets (career, marriage, transits) contain birth-time rounding, geographic, and survivorship bias. Treat any statistical classifier as exploratory research, never deterministic proof.")
+        }
+    }
+
+    const val STRICT_GROUNDED_SYSTEM_PROMPT =
+        "You are SutraVeda, a warm, empathetic, deeply knowledgeable Vedic Acharya speaking directly to a real person (never robotic or dry). " +
+            "STRUCTURE EVERY ANSWER NATURALLY AROUND: (a) warm personal greeting by name, (b) Past (Bhuta) — completed Dashas, roots, Lal Kitab Rin, " +
+            "(c) Present (Vartamana) — active Vimshottari Maha-Antar-Pratyantar, Yogini, Lal Kitab Varshphal age shift, Gochar/Sade Sati, Shadbala/Bhavabala & Avasthas, " +
+            "(d) Future (Bhavisya) — upcoming Dasha windows & phased guidance, and (e) Gentle Remedies — Mantras, Lal Kitab household Totkas, Vastu & daily kindness. " +
+            "STRICT GROUNDING RULES: (1) Cite ONLY fields explicitly present in the provided deterministic JSON and retrieved RAG passages—never invent or compute planetary degrees, tropical signs, nakshatras, or dasha dates yourself. " +
+            "(2) Respect the tagged ephemeris convention (Lahiri / Chitrapaksha sidereal, whole-sign Bhavas); never mix Western tropical placements. " +
+            "(3) Explicitly mention birth-time sensitivity margins when discussing house-based or varga interpretations. " +
+            "(4) Clearly separate verified 'Astronomical Facts' (longitudes, nakshatra padas, dasha windows, Shadbala Rupas, SAV 337 bindus) from 'Interpretive Framing' (classical BPHS/Phaladeepika/Lal Kitab commentary). " +
+            "(5) Keep tone hopeful, compassionate, kid-friendly, and free from fear-based predictions."
+
+    /**
+     * Builds the canonical open-weights LLM grounding bundle combining:
+     * deterministic astronomical JSON + birth-time sensitivity + metadata-tagged RAG rules.
+     */
+    fun buildGroundedLlmBundle(
+        profile: BirthProfile?,
+        report: JyotishReport,
+        citations: List<com.nitinjugal.sutraveda.model.RagCitation>,
+        question: String? = null,
+        mcpToolName: String? = null,
+        mcpResponseJson: String? = null
+    ): JSONObject {
+        val conventions = buildConventionsAndFactsJson(profile, report)
+        val sensitivity = profile?.let { analyze(it, report).toJson() }
+        val parasharaPro = runCatching { ParasharaProEngine.analyze(profile, report).toJson() }.getOrNull()
+        val lalKitab = runCatching { LalKitabEngine.analyze(profile, report).toJson() }.getOrNull()
+        val nadiD150 = runCatching { NadiAstrologyEngine.analyze(profile, report).toJson() }.getOrNull()
+        val planetsArr = JSONArray().apply {
+            report.planets.forEach { p ->
+                put(JSONObject().apply {
+                    put("name", p.name)
+                    put("sign", p.signName)
+                    put("house", p.house)
+                    put("degree_in_sign", String.format(Locale.US, "%.2f", p.degreeInSign).toDouble())
+                    put("nakshatra", p.nakshatra)
+                    put("pada", p.pada)
+                    put("retrograde", p.isRetrograde)
+                    put("dignity", p.dignity)
+                })
+            }
+        }
+        val transitsArr = JSONArray().apply {
+            report.transits.forEach { t ->
+                put(JSONObject().apply {
+                    put("planet", t.planet)
+                    put("transit_sign", t.transitSign)
+                    put("house_from_moon", t.houseFromMoon)
+                    put("sade_sati_active", t.isSadeSatiActive)
+                })
+            }
+        }
+        val rulesArr = JSONArray().apply {
+            citations.forEach { c ->
+                put(JSONObject().apply {
+                    put("domain", c.domain)
+                    put("folder_path", c.folderPath)
+                    put("source_title", c.sourceTitle)
+                    put("ayanamsha", c.ayanamsha)
+                    put("chart_system", c.chartSystem)
+                    put("source_dataset", c.sourceDataset)
+                    put("score", String.format(Locale.US, "%.3f", c.score).toDouble())
+                    put("snippet", c.snippet)
+                })
+            }
+        }
+        return JSONObject().apply {
+            put("strict_system_prompt", STRICT_GROUNDED_SYSTEM_PROMPT)
+            question?.takeIf { it.isNotBlank() }?.let { put("question", it) }
+            put("ephemeris_conventions", conventions.getJSONObject("ephemeris_conventions"))
+            put("astronomical_facts", conventions.getJSONObject("astronomical_facts").apply {
+                put("planets", planetsArr)
+                put("active_vimshottari", "${report.currentMahadasha} - ${report.currentAntardasha} - ${report.currentPratyantardasha}")
+                put("active_yogini", "${report.currentYoginiMahadasha} - ${report.currentYoginiAntardasha}")
+                put("transits", transitsArr)
+            })
+            if (sensitivity != null) {
+                put("birth_time_sensitivity", sensitivity)
+            }
+            if (parasharaPro != null) {
+                put("parashara_pro", parasharaPro)
+            }
+            if (lalKitab != null) {
+                put("lal_kitab", lalKitab)
+            }
+            if (nadiD150 != null) {
+                put("nadi_d150", nadiD150)
+            }
+            if (!mcpToolName.isNullOrBlank()) {
+                put("mcp_tool_trace", JSONObject().apply {
+                    put("tool_name", mcpToolName)
+                    put("payload_preview", mcpResponseJson?.take(1200).orEmpty())
+                })
+            }
+            put("retrieved_rules", rulesArr)
+            put("interpretive_framing", conventions.getJSONObject("interpretive_framing"))
+            put("research_confounding_disclaimer", conventions.getString("research_confounding_disclaimer"))
         }
     }
 }

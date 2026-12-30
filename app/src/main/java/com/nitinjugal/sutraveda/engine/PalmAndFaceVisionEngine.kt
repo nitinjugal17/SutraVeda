@@ -5,6 +5,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.get
+import androidx.core.graphics.scale
+import androidx.core.graphics.set
 import com.nitinjugal.sutraveda.model.FaceReport
 import com.nitinjugal.sutraveda.model.FacialMark
 import com.nitinjugal.sutraveda.model.MountScore
@@ -52,13 +56,17 @@ object PalmAndFaceVisionEngine {
     fun generateSkeletonOverlay(source: Bitmap): Pair<Bitmap, Int> {
         val w = source.width.coerceAtMost(160)
         val h = source.height.coerceAtMost(210)
-        val scaled = Bitmap.createScaledBitmap(source, w, h, true)
+        val scaled = source.scale(w, h, true)
         val lum = FloatArray(w * h)
-        for (y in 0 until h) {
-            for (x in 0 until w) {
-                val p = scaled.getPixel(x, y)
-                lum[y * w + x] = 0.299f * Color.red(p) + 0.587f * Color.green(p) + 0.114f * Color.blue(p)
+        try {
+            for (y in 0 until h) {
+                for (x in 0 until w) {
+                    val p = scaled[x, y]
+                    lum[y * w + x] = 0.299f * Color.red(p) + 0.587f * Color.green(p) + 0.114f * Color.blue(p)
+                }
             }
+        } finally {
+            if (scaled !== source && !scaled.isRecycled) scaled.recycle()
         }
 
         val binary = Array(h) { BooleanArray(w) }
@@ -117,15 +125,15 @@ object PalmAndFaceVisionEngine {
             pass++
         }
 
-        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val out = createBitmap(w, h)
         var skelCount = 0
         for (y in 0 until h) {
             for (x in 0 until w) {
                 if (binary[y][x]) {
                     skelCount++
-                    out.setPixel(x, y, Color.argb(235, 78, 205, 196))
+                    out[x, y] = Color.argb(235, 78, 205, 196)
                 } else {
-                    out.setPixel(x, y, Color.TRANSPARENT)
+                    out[x, y] = Color.TRANSPARENT
                 }
             }
         }
@@ -207,16 +215,19 @@ object PalmAndFaceVisionEngine {
         if (bitmap != null) {
             val w = bitmap.width.coerceAtMost(180)
             val h = bitmap.height.coerceAtMost(240)
-            val scaled = Bitmap.createScaledBitmap(bitmap, w, h, true)
-            skeletonCount = generateSkeletonOverlay(scaled).second
-
+            val scaled = bitmap.scale(w, h, true)
             val lum = FloatArray(w * h)
             var activePixels = 0
-            for (y in 0 until h) {
-                for (x in 0 until w) {
-                    val p = scaled.getPixel(x, y)
-                    lum[y * w + x] = 0.299f * Color.red(p) + 0.587f * Color.green(p) + 0.114f * Color.blue(p)
+            try {
+                skeletonCount = generateSkeletonOverlay(scaled).second
+                for (y in 0 until h) {
+                    for (x in 0 until w) {
+                        val p = scaled[x, y]
+                        lum[y * w + x] = 0.299f * Color.red(p) + 0.587f * Color.green(p) + 0.114f * Color.blue(p)
+                    }
                 }
+            } finally {
+                if (scaled !== bitmap && !scaled.isRecycled) scaled.recycle()
             }
 
             fun regionContrast(x0: Float, y0: Float, x1: Float, y1: Float): Float {
@@ -260,15 +271,15 @@ object PalmAndFaceVisionEngine {
         } else {
             wRatio = manualWidthRatio.coerceIn(0.62f, 0.98f)
             fRatio = manualFingerRatio.coerceIn(0.62f, 0.96f)
-            ridgeDensity = 0.44f
+            ridgeDensity = (0.36f + (wRatio - 0.65f) * 0.45f + (fRatio - 0.65f) * 0.35f).coerceIn(0.28f, 0.72f)
             skeletonCount = 0
             regionScores = mapOf(
-                "Jupiter" to (0.68f + (wRatio - 0.75f) * 0.4f).coerceIn(0.4f, 0.92f),
-                "Saturn" to 0.58f,
-                "Sun" to (0.74f + (fRatio - 0.75f) * 0.5f).coerceIn(0.45f, 0.94f),
-                "Mercury" to 0.66f,
-                "Venus" to 0.78f,
-                "Moon" to 0.64f
+                "Jupiter" to (0.62f + (wRatio - 0.72f) * 0.75f).coerceIn(0.42f, 0.94f),
+                "Saturn" to (0.52f + (fRatio - 0.70f) * 0.55f).coerceIn(0.40f, 0.88f),
+                "Sun" to (0.66f + (fRatio - 0.72f) * 0.82f).coerceIn(0.45f, 0.95f),
+                "Mercury" to (0.56f + (wRatio - fRatio) * 0.65f + 0.10f).coerceIn(0.42f, 0.92f),
+                "Venus" to (0.68f + (wRatio - 0.74f) * 0.60f).coerceIn(0.48f, 0.94f),
+                "Moon" to (0.56f + (fRatio - wRatio) * 0.70f + 0.12f).coerceIn(0.42f, 0.92f)
             )
         }
 
@@ -389,8 +400,8 @@ object PalmAndFaceVisionEngine {
         if (bitmap != null) {
             val w = bitmap.width.coerceAtMost(180)
             val h = bitmap.height.coerceAtMost(240)
-            val scaled = Bitmap.createScaledBitmap(bitmap, w, h, true)
-
+            val scaled = bitmap.scale(w, h, true)
+            try {
             fun bandLuminanceEnergy(yStart: Float, yEnd: Float): Float {
                 val ys = (yStart * h).toInt().coerceIn(0, h - 1)
                 val ye = (yEnd * h).toInt().coerceIn(ys + 1, h)
@@ -399,7 +410,7 @@ object PalmAndFaceVisionEngine {
                 var count = 0
                 for (y in ys until ye) {
                     for (x in (w * 0.2f).toInt() until (w * 0.8f).toInt()) {
-                        val p = scaled.getPixel(x, y)
+                        val p = scaled[x, y]
                         val l = 0.299f * Color.red(p) + 0.587f * Color.green(p) + 0.114f * Color.blue(p)
                         if (count > 0) diffSum += abs(l - prev)
                         prev = l
@@ -418,8 +429,8 @@ object PalmAndFaceVisionEngine {
                 val dxMax = (half * xFracMax).toInt().coerceAtLeast(3)
                 for (y in ys until ye) {
                     for (dx in 2 until dxMax) {
-                        val leftP = scaled.getPixel((half - dx).coerceIn(0, w - 1), y)
-                        val rightP = scaled.getPixel((half + dx).coerceIn(0, w - 1), y)
+                        val leftP = scaled[(half - dx).coerceIn(0, w - 1), y]
+                        val rightP = scaled[(half + dx).coerceIn(0, w - 1), y]
                         val lL = 0.299f * Color.red(leftP) + 0.587f * Color.green(leftP) + 0.114f * Color.blue(leftP)
                         val lR = 0.299f * Color.red(rightP) + 0.587f * Color.green(rightP) + 0.114f * Color.blue(rightP)
                         err += abs(lL - lR)
@@ -459,6 +470,9 @@ object PalmAndFaceVisionEngine {
             eyeRatio = (0.44f + (sEyes - 80f) * 0.002f).coerceIn(0.38f, 0.52f)
             noseRatio = (0.32f + (middle - 0.33f) * 0.4f).coerceIn(0.25f, 0.42f)
             jawRatio = (0.76f + (lower - 0.33f) * 0.5f).coerceIn(0.65f, 0.89f)
+            } finally {
+                if (scaled !== bitmap && !scaled.isRecycled) scaled.recycle()
+            }
         } else {
             val total = (manualUpper + manualMiddle + manualLower).coerceAtLeast(0.01f)
             upper = manualUpper / total
@@ -512,9 +526,9 @@ object PalmAndFaceVisionEngine {
 
         val insights = listOf(
             "Archetype: $archetype — dominant band is ${dominantThird.substringBefore(" ")} (${((maxOf(upper, middle, lower)) * 100).toInt()}%).",
-            "Bilateral symmetry scores ${String.format("%.1f", symmetry)}% across 6 Samudrika zones, led by ${regionSymScores.maxByOrNull { it.scorePct }?.region ?: "Eyes"}.",
-            "Golden thirds harmony is ${String.format("%.1f", goldenHarmony)}% (ideal Classical canon: 33% / 33% / 33%).",
-            "Inter-canthal eye ratio ${String.format("%.2f", eyeRatio)} and jaw ratio ${String.format("%.2f", jawRatio)} align with steady observation and endurance."
+            "Bilateral symmetry scores ${String.format(java.util.Locale.US, "%.1f", symmetry)}% across 6 Samudrika zones, led by ${regionSymScores.maxByOrNull { it.scorePct }?.region ?: "Eyes"}.",
+            "Golden thirds harmony is ${String.format(java.util.Locale.US, "%.1f", goldenHarmony)}% (ideal Classical canon: 33% / 33% / 33%).",
+            "Inter-canthal eye ratio ${String.format(java.util.Locale.US, "%.2f", eyeRatio)} and jaw ratio ${String.format(java.util.Locale.US, "%.2f", jawRatio)} align with steady observation and endurance."
         )
 
         val tags = listOf(
@@ -567,10 +581,10 @@ object PalmAndFaceVisionEngine {
         root.put("engine", "Hasta Samudrika (Zhang-Suen Skeleton + 21-pt Hand Landmarks)")
         root.put("image_analyzed", r.hasImage)
         root.put("hand_element", r.handElement)
-        root.put("palm_width_ratio", String.format("%.3f", r.palmWidthRatio))
-        root.put("finger_length_ratio", String.format("%.3f", r.fingerLengthRatio))
+        root.put("palm_width_ratio", String.format(java.util.Locale.US, "%.3f", r.palmWidthRatio))
+        root.put("finger_length_ratio", String.format(java.util.Locale.US, "%.3f", r.fingerLengthRatio))
         root.put("dominant_mount", r.dominantMount)
-        root.put("ridge_density", String.format("%.3f", r.ridgeDensity))
+        root.put("ridge_density", String.format(java.util.Locale.US, "%.3f", r.ridgeDensity))
         root.put("skeleton_pixels", r.skeletonPixelCount)
         root.put("landmarks_count", r.handLandmarks21.size)
         val mountsArr = JSONArray()
@@ -578,7 +592,7 @@ object PalmAndFaceVisionEngine {
             mountsArr.put(JSONObject().apply {
                 put("mount", m.name)
                 put("planet", m.planet)
-                put("score", String.format("%.2f", m.score))
+                put("score", String.format(java.util.Locale.US, "%.2f", m.score))
                 put("quality", m.quality)
             })
         }
@@ -592,25 +606,25 @@ object PalmAndFaceVisionEngine {
         root.put("image_analyzed", r.hasImage)
         root.put("mesh_landmarks", r.meshLandmarkCount)
         root.put("archetype", r.faceArchetype)
-        root.put("symmetry_score_pct", String.format("%.1f", r.symmetryScore))
-        root.put("golden_ratio_harmony_pct", String.format("%.1f", r.goldenRatioHarmony))
-        root.put("facial_index_ratio", String.format("%.2f", r.facialIndexRatio))
+        root.put("symmetry_score_pct", String.format(java.util.Locale.US, "%.1f", r.symmetryScore))
+        root.put("golden_ratio_harmony_pct", String.format(java.util.Locale.US, "%.1f", r.goldenRatioHarmony))
+        root.put("facial_index_ratio", String.format(java.util.Locale.US, "%.2f", r.facialIndexRatio))
         root.put("facial_thirds", JSONObject().apply {
-            put("upper", String.format("%.2f", r.upperThirdRatio))
-            put("middle", String.format("%.2f", r.middleThirdRatio))
-            put("lower", String.format("%.2f", r.lowerThirdRatio))
+            put("upper", String.format(java.util.Locale.US, "%.2f", r.upperThirdRatio))
+            put("middle", String.format(java.util.Locale.US, "%.2f", r.middleThirdRatio))
+            put("lower", String.format(java.util.Locale.US, "%.2f", r.lowerThirdRatio))
         })
         root.put("ratios", JSONObject().apply {
-            put("eye_spacing", String.format("%.2f", r.eyeSpacingRatio))
-            put("nose_length", String.format("%.2f", r.noseLengthRatio))
-            put("jaw_width", String.format("%.2f", r.jawWidthRatio))
+            put("eye_spacing", String.format(java.util.Locale.US, "%.2f", r.eyeSpacingRatio))
+            put("nose_length", String.format(java.util.Locale.US, "%.2f", r.noseLengthRatio))
+            put("jaw_width", String.format(java.util.Locale.US, "%.2f", r.jawWidthRatio))
         })
         root.put("symmetry_breakdown", JSONArray().apply {
             r.symmetryBreakdown.forEach { reg ->
                 put(JSONObject().apply {
                     put("region", reg.region)
                     put("zone", reg.zone)
-                    put("score_pct", String.format("%.1f", reg.scorePct))
+                    put("score_pct", String.format(java.util.Locale.US, "%.1f", reg.scorePct))
                 })
             }
         })

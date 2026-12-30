@@ -4,6 +4,7 @@ import com.nitinjugal.sutraveda.data.KnowledgeChunkEntity
 import com.nitinjugal.sutraveda.model.DomainType
 import com.nitinjugal.sutraveda.model.PipelineRunSummary
 import com.nitinjugal.sutraveda.model.RagCitation
+import java.util.Locale
 import kotlin.math.ln
 import kotlin.math.sqrt
 
@@ -24,10 +25,18 @@ object LocalRagEngine {
         query: String,
         chunks: List<KnowledgeChunkEntity>,
         domainFilter: String? = null,
-        topKPerDomain: Int = 3
+        topKPerDomain: Int = 3,
+        ayanamshaFilter: String? = null,
+        chartSystemFilter: String? = null
     ): List<RagCitation> {
         if (chunks.isEmpty() || query.isBlank()) return emptyList()
-        val pool = if (domainFilter.isNullOrBlank()) chunks else chunks.filter { it.domain == domainFilter }
+        var pool = if (domainFilter.isNullOrBlank()) chunks else chunks.filter { it.domain == domainFilter }
+        if (!ayanamshaFilter.isNullOrBlank()) {
+            pool = pool.filter { it.ayanamsha.equals(ayanamshaFilter, ignoreCase = true) }
+        }
+        if (!chartSystemFilter.isNullOrBlank()) {
+            pool = pool.filter { it.chartSystem.equals(chartSystemFilter, ignoreCase = true) }
+        }
         if (pool.isEmpty()) return emptyList()
 
         val docTokens = pool.map { tokenize("${it.tags} ${it.sourceTitle} ${it.content}") }
@@ -56,7 +65,10 @@ object LocalRagEngine {
                 tags = chunk.tags,
                 snippet = chunk.content,
                 score = finalScore,
-                folderPath = chunk.folderPath
+                folderPath = chunk.folderPath,
+                ayanamsha = chunk.ayanamsha,
+                chartSystem = chunk.chartSystem,
+                sourceDataset = chunk.sourceDataset
             )
         }.filter { it.score > 0.02f }
             .sortedByDescending { it.score }
@@ -84,7 +96,7 @@ object LocalRagEngine {
 
     fun computeLocalEmbeddingJson(text: String, dims: Int = 64): String {
         val vec = computeLocalEmbedding(text, dims)
-        return vec.joinToString(prefix = "[", postfix = "]") { String.format("%.4f", it) }
+        return vec.joinToString(prefix = "[", postfix = "]") { String.format(Locale.US, "%.4f", it) }
     }
 
     private fun computeLocalEmbedding(text: String, dims: Int = 64): FloatArray {
@@ -143,33 +155,43 @@ object LocalRagEngine {
         domainFilter: String? = null,
         profile: com.nitinjugal.sutraveda.model.BirthProfile? = null,
         circleMembers: List<com.nitinjugal.sutraveda.model.CircleMemberSnapshot> = emptyList(),
-        focusedMemberId: Long? = null
+        focusedMemberId: Long? = null,
+        ayanamshaFilter: String? = null
     ): Pair<RagAnswer, String> {
         val q = question.lowercase()
         val scopedDomain = domainFilter?.takeIf { it.isNotBlank() }
         val toolUsed = OracleConversationalEngine.detectTool(q, scopedDomain)
 
+        // Keep question tokens dominant (3x) so static profile tags don't drown out user intent
         val routedQuery = buildString {
+            append(question); append(' ')
+            append(question); append(' ')
             append(question)
             if (summary != null) {
-                when (scopedDomain) {
+                val targetDomain = scopedDomain ?: when {
+                    toolUsed.startsWith("hasta_samudrika") -> DomainType.PALMISTRY.id
+                    toolUsed.startsWith("mukh_samudrika") -> DomainType.FACE_READING.id
+                    toolUsed.startsWith("ank_jyotish") -> DomainType.NUMEROLOGY.id
+                    toolUsed.contains("cross_domain") -> null
+                    else -> DomainType.JYOTISH.id
+                }
+                when (targetDomain) {
                     DomainType.JYOTISH.id -> {
-                        append(' '); append(summary.jyotish.extractedTags.joinToString(" "))
+                        append(' '); append(summary.jyotish.extractedTags.take(4).joinToString(" "))
                     }
                     DomainType.NUMEROLOGY.id -> {
-                        append(' '); append(summary.numerology.extractedTags.joinToString(" "))
+                        append(' '); append(summary.numerology.extractedTags.take(4).joinToString(" "))
                     }
                     DomainType.PALMISTRY.id -> {
-                        append(' '); append(summary.palmistry.extractedTags.joinToString(" "))
+                        append(' '); append(summary.palmistry.extractedTags.take(4).joinToString(" "))
                     }
                     DomainType.FACE_READING.id -> {
-                        append(' '); append(summary.faceReading.extractedTags.joinToString(" "))
+                        append(' '); append(summary.faceReading.extractedTags.take(4).joinToString(" "))
                     }
                     else -> {
-                        append(' '); append(summary.jyotish.extractedTags.joinToString(" "))
-                        append(' '); append(summary.numerology.extractedTags.joinToString(" "))
-                        append(' '); append(summary.palmistry.extractedTags.joinToString(" "))
-                        append(' '); append(summary.faceReading.extractedTags.joinToString(" "))
+                        append(' '); append(summary.jyotish.lagnaSignName)
+                        append(' '); append(summary.jyotish.currentMahadasha)
+                        append(' '); append(summary.numerology.moolank)
                     }
                 }
             }
@@ -179,7 +201,8 @@ object LocalRagEngine {
             query = routedQuery,
             chunks = chunks,
             domainFilter = scopedDomain,
-            topKPerDomain = if (scopedDomain != null) 5 else 2
+            topKPerDomain = if (scopedDomain != null) 5 else 2,
+            ayanamshaFilter = ayanamshaFilter
         ).take(5)
 
         if (summary == null) {
@@ -187,6 +210,40 @@ object LocalRagEngine {
             val text = "Your offline knowledge base is ready with ${chunks.size} classical Shastra chunks$scopeNote. " +
                 "Open the Profile tab to enter your birth details (or load the sample chart) so I can link your exact Vedic chart, numerology, palm, and face together."
             return Pair(RagAnswer(text, citations, toolUsed), OracleConversationalEngine.humanizeForSpeech(text))
+        }
+
+        // Route Nadi Astrology queries (Deva Keralam D150, Bhrigu Nandi Nadi, 16 Kandams, Nadi Dosha) directly
+        val nadiKeywords = listOf("nadi", "bnn", "bhrigu", "d150", "kandam", "deva keralam", "agastya", "chandra kala", "thumbprint", "angushta")
+        if (nadiKeywords.any { q.contains(it) }) {
+            val nadi = NadiAstrologyEngine.analyze(profile, summary.jyotish)
+            val disp = buildString {
+                appendLine("Nadi Astrology Reading (${profile?.fullName ?: "Active Chart"})")
+                appendLine("• Lagna D150 Nadi Amsha: ${nadi.lagnaAmsha.amshaName} (#${nadi.lagnaAmsha.amshaNumber}/150) — ${nadi.lagnaAmsha.modality}, ${nadi.lagnaAmsha.bhagaHalf}")
+                appendLine("• Birth Nadi & Dosha: ${nadi.birthNadiGroup} (${nadi.birthAyurvedicDosha}) • ${summary.jyotish.janmaNakshatra} P${summary.jyotish.janmaPada}")
+                appendLine()
+                appendLine("Bhrigu Nandi Nadi (BNN) Trines")
+                nadi.bnnTrines.filter { it.orderedPlanets.isNotEmpty() }.forEach { t ->
+                    appendLine("• ${t.element}: ${t.orderedPlanets.joinToString(" → ")}")
+                    t.keyCombinations.take(2).forEach { appendLine("  - $it") }
+                }
+                appendLine()
+                appendLine("Top Nakshatra Nadi Event Activations (${summary.jyotish.currentMahadasha}–${summary.jyotish.currentAntardasha})")
+                nadi.nakshatraNadiEvents.sortedByDescending { it.score }.take(4).forEach { ev ->
+                    appendLine("• ${ev.eventName} (${ev.requiredHouses.joinToString("-")}): ${ev.score}/100 — ${ev.verdict}")
+                }
+                appendLine()
+                appendLine("Shanti / Remedial Kandam Highlight")
+                nadi.kandams16.firstOrNull { it.number == 13 }?.let { k13 ->
+                    appendLine("• ${k13.title}: ${k13.liveInsight} Remedy: ${k13.gentleRemedy}")
+                }
+                appendLine()
+                append("Tip: Open Explore → Nadi Astrology Studio for all 150 Nadi Amshas, full 16 Kandams, 108 thumbprint categories & Nadi Dosha circle check.")
+            }.trim()
+            val topTrine = nadi.bnnTrines.maxByOrNull { it.orderedPlanets.size }
+            val spoke = "Your Deva Keralam Lagna Nadi Amsha is ${nadi.lagnaAmsha.amshaName}, number ${nadi.lagnaAmsha.amshaNumber} of 150, and your birth Nadi is ${nadi.birthNadiGroup} (${nadi.birthAyurvedicDosha}). " +
+                (topTrine?.let { "Your strongest Bhrigu Nandi trine is ${it.element}, containing ${it.orderedPlanets.joinToString(", ")}. " } ?: "") +
+                "Open Explore and tap Nadi Astrology Studio to explore all 16 Kandams, Bhrigu Nandi life cycles, and Nadi Dosha matching."
+            return Pair(RagAnswer(disp, citations, "nadi_jyotish.get_full_nadi_report"), OracleConversationalEngine.humanizeForSpeech(spoke))
         }
 
         // Route family / colleague / friend / member-focused queries to CircleRelationshipEngine

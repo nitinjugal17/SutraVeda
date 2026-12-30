@@ -1,5 +1,6 @@
 package com.nitinjugal.sutraveda.notifications
 
+import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -12,6 +13,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import com.nitinjugal.sutraveda.MainActivity
 import com.nitinjugal.sutraveda.R
 import com.nitinjugal.sutraveda.engine.DashaShiftEvent
@@ -60,10 +62,9 @@ object DashaReminderScheduler {
             .getInt(KEY_LEAD_DAYS, 7)
 
     fun setLeadDays(context: Context, days: Int) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putInt(KEY_LEAD_DAYS, days.coerceIn(1, 30))
-            .apply()
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putInt(KEY_LEAD_DAYS, days.coerceIn(1, 30))
+        }
     }
 
     fun hasNotificationPermission(context: Context): Boolean {
@@ -157,12 +158,22 @@ object DashaReminderScheduler {
             .setAutoCancel(true)
             .setContentIntent(contentPi)
             .build()
-        runCatching {
-            NotificationManagerCompat.from(context).notify(notifId, notification)
+        val hasPostPerm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+        if (hasPostPerm) {
+            try {
+                NotificationManagerCompat.from(context).notify(notifId, notification)
+            } catch (_: SecurityException) {
+                // Permission revoked concurrently; fail gracefully without crashing.
+            }
         }
     }
 
     fun ensureChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val channel = NotificationChannel(
             CHANNEL_ID,
@@ -194,10 +205,9 @@ object DashaReminderScheduler {
     }
 
     private fun saveEnabledIds(context: Context, ids: Set<String>) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putStringSet(KEY_ENABLED_IDS, ids)
-            .apply()
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putStringSet(KEY_ENABLED_IDS, ids)
+        }
     }
 
     private fun requestCodeFor(key: String): Int =

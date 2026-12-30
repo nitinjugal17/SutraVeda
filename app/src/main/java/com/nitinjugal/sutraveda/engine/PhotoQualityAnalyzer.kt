@@ -2,6 +2,8 @@ package com.nitinjugal.sutraveda.engine
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.core.graphics.get
+import androidx.core.graphics.scale
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.sqrt
@@ -59,7 +61,7 @@ object PhotoQualityAnalyzer {
 
         val w = bitmap.width.coerceAtMost(128)
         val h = bitmap.height.coerceAtMost(128)
-        val scaled = Bitmap.createScaledBitmap(bitmap, w, h, true)
+        val scaled = bitmap.scale(w, h, true)
         val lum = FloatArray(w * h)
         var sum = 0.0
         var leftSum = 0.0
@@ -67,20 +69,24 @@ object PhotoQualityAnalyzer {
         var rightSum = 0.0
         var rightCount = 0
 
-        for (y in 0 until h) {
-            for (x in 0 until w) {
-                val p = scaled.getPixel(x, y)
-                val l = 0.299f * Color.red(p) + 0.587f * Color.green(p) + 0.114f * Color.blue(p)
-                lum[y * w + x] = l
-                sum += l
-                if (x < w / 2) {
-                    leftSum += l
-                    leftCount++
-                } else {
-                    rightSum += l
-                    rightCount++
+        try {
+            for (y in 0 until h) {
+                for (x in 0 until w) {
+                    val p = scaled[x, y]
+                    val l = 0.299f * Color.red(p) + 0.587f * Color.green(p) + 0.114f * Color.blue(p)
+                    lum[y * w + x] = l
+                    sum += l
+                    if (x < w / 2) {
+                        leftSum += l
+                        leftCount++
+                    } else {
+                        rightSum += l
+                        rightCount++
+                    }
                 }
             }
+        } finally {
+            if (scaled !== bitmap && !scaled.isRecycled) scaled.recycle()
         }
 
         val avg = (sum / lum.size).toFloat()

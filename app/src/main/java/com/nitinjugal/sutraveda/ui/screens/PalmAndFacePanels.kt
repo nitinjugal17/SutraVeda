@@ -306,7 +306,7 @@ fun PalmReadingPanel(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Adjust Hand Shape (if no photo)", style = MaterialTheme.typography.titleLarge)
                     Text(
-                        text = "Palm Width: Narrow ↔ Wide (${String.format("%.2f", widthRatio)})",
+                        text = "Palm Width: Narrow ↔ Wide (${String.format(java.util.Locale.US, "%.2f", widthRatio)})",
                         style = MaterialTheme.typography.labelMedium
                     )
                     Slider(
@@ -316,7 +316,7 @@ fun PalmReadingPanel(
                         modifier = Modifier.testTag("palm_width_slider")
                     )
                     Text(
-                        text = "Finger Length: Short ↔ Long (${String.format("%.2f", fingerRatio)})",
+                        text = "Finger Length: Short ↔ Long (${String.format(java.util.Locale.US, "%.2f", fingerRatio)})",
                         style = MaterialTheme.typography.labelMedium
                     )
                     Slider(
@@ -431,7 +431,7 @@ fun PalmReadingPanel(
             }
 
             item {
-                CollapsibleJsonCard("Hasta Samudrika JSON", report.jsonPayload, showJson) {
+                CollapsibleJsonCard("Hasta Samudrika Record (Advanced)", report.jsonPayload, showJson) {
                     showJson = !showJson
                 }
             }
@@ -522,7 +522,7 @@ fun FaceReadingPanel(
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Text("Mukh Samudrika", style = MaterialTheme.typography.titleLarge)
                             Text(
-                                text = "478 MediaPipe landmarks • facial thirds • bilateral symmetry",
+                                text = "Samudrika points • facial thirds • natural harmony",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -690,8 +690,8 @@ fun FaceReadingPanel(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    StatPillCard("Symmetry", "${String.format("%.1f", report.symmetryScore)}%", "6-Zone Avg", Modifier.weight(1f))
-                    StatPillCard("Harmony", "${String.format("%.1f", report.goldenRatioHarmony)}%", "Golden 1:1:1", Modifier.weight(1f))
+                    StatPillCard("Symmetry", "${String.format(java.util.Locale.US, "%.1f", report.symmetryScore)}%", "6-Zone Avg", Modifier.weight(1f))
+                    StatPillCard("Harmony", "${String.format(java.util.Locale.US, "%.1f", report.goldenRatioHarmony)}%", "Golden 1:1:1", Modifier.weight(1f))
                     StatPillCard("Landmarks", "${report.landmarks478.size}", "468 + 10 iris", Modifier.weight(1f))
                 }
             }
@@ -734,7 +734,7 @@ fun FaceReadingPanel(
                                         )
                                         Spacer(Modifier.width(8.dp))
                                         Text(
-                                            text = "${String.format("%.1f", reg.scorePct)}%",
+                                            text = "${String.format(java.util.Locale.US, "%.1f", reg.scorePct)}%",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.primary
                                         )
@@ -782,7 +782,7 @@ fun FaceReadingPanel(
             }
 
             item {
-                CollapsibleJsonCard("Mukh Samudrika JSON", report.jsonPayload, showJson) {
+                CollapsibleJsonCard("Mukha Samudrika Record (Advanced)", report.jsonPayload, showJson) {
                     showJson = !showJson
                 }
             }

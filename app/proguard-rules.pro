@@ -1,21 +1,40 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# SutraVeda Release ProGuard / R8 Rules
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Preserve readable stack traces for release crash diagnostics
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Room Database, Entities & DAOs
+-keep class * extends androidx.room.RoomDatabase { *; }
+-keep @androidx.room.Entity class * { *; }
+-keep @androidx.room.Dao interface * { *; }
+-keepclassmembers class * {
+    @androidx.room.* <methods>;
+}
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Preserve SutraVeda domain models, engine JSON DTOs & local server models
+-keep class com.nitinjugal.sutraveda.model.** { *; }
+-keep class com.nitinjugal.sutraveda.engine.LocalServerState { *; }
+-keep class com.nitinjugal.sutraveda.engine.ServerRequestLog { *; }
+-keep class com.nitinjugal.sutraveda.engine.LoopbackResponse { *; }
+
+# Preserve Android BroadcastReceivers & entry Activity
+-keep class com.nitinjugal.sutraveda.MainActivity { *; }
+-keep class com.nitinjugal.sutraveda.notifications.DashaReminderReceiver { *; }
+
+# Coil image loading
+-dontwarn coil.**
+
+# Keep org.json intact if referenced dynamically
+-dontwarn org.json.**
+
+# Kotlin Coroutines & DataStore
+-keepnames class kotlinx.coroutines.internal.MainDispatcherFactory {}
+-keepnames class kotlinx.coroutines.CoroutineExceptionHandler {}
+-keepclassmembers class * extends androidx.datastore.preferences.protobuf.GeneratedMessageLite {
+    <fields>;
+}
+
+# Suppress harmless optional desktop/JDK warnings from dependencies
+-dontwarn java.lang.management.**
+-dontwarn javax.annotation.**

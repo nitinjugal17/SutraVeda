@@ -205,7 +205,7 @@ fun FaceReadingScannerScreen(
             isScanning = true
             scanStageText = "Locating facial oval & median axis..."
             delay(320)
-            scanStageText = "Projecting 478 MediaPipe landmarks (468 + 10 iris)..."
+            scanStageText = "Mapping sacred Mukha proportions & gaze..."
             delay(380)
             scanStageText = "Measuring upper, middle & lower thirds..."
             delay(340)
@@ -217,7 +217,7 @@ fun FaceReadingScannerScreen(
                 scanStageText = "Demo Complete • ${preset.name} (${liveLandmarks.size} pts)"
             } else {
                 onRatiosChanged(upperRatio, middleRatio, lowerRatio)
-                scanStageText = "Offline CV Complete • ${report?.symmetryScore?.toInt() ?: 0}% symmetry"
+                scanStageText = "Samudrika Complete • ${report?.symmetryScore?.toInt() ?: 0}% harmony"
             }
             isScanning = false
         }
@@ -565,7 +565,7 @@ fun FaceReadingScannerScreen(
                         }
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            text = "${String.format("%.1f", activeRegionScore)}%",
+                            text = "${String.format(java.util.Locale.US, "%.1f", activeRegionScore)}%",
                             style = MaterialTheme.typography.titleMedium,
                             color = teal
                         )
@@ -665,7 +665,7 @@ fun FaceReadingScannerScreen(
                                 }
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(
-                                        text = "${String.format("%.1f", symScore)}%",
+                                        text = "${String.format(java.util.Locale.US, "%.1f", symScore)}%",
                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                         color = gold
                                     )
@@ -677,11 +677,11 @@ fun FaceReadingScannerScreen(
                                 }
                             }
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                RatioRow("Golden Harmony", "${String.format("%.1f", report?.goldenRatioHarmony ?: 86.0f)}%")
-                                RatioRow("Eye Spacing", String.format("%.2f", report?.eyeSpacingRatio ?: 0.46f))
-                                RatioRow("Nose Length", String.format("%.2f", report?.noseLengthRatio ?: 0.33f))
-                                RatioRow("Jaw Width", String.format("%.2f", report?.jawWidthRatio ?: 0.77f))
-                                RatioRow("Facial Index", String.format("%.2f", report?.facialIndexRatio ?: 1.32f))
+                                RatioRow("Golden Harmony", "${String.format(java.util.Locale.US, "%.1f", report?.goldenRatioHarmony ?: 86.0f)}%")
+                                RatioRow("Eye Spacing", String.format(java.util.Locale.US, "%.2f", report?.eyeSpacingRatio ?: 0.46f))
+                                RatioRow("Nose Length", String.format(java.util.Locale.US, "%.2f", report?.noseLengthRatio ?: 0.33f))
+                                RatioRow("Jaw Width", String.format(java.util.Locale.US, "%.2f", report?.jawWidthRatio ?: 0.77f))
+                                RatioRow("Facial Index", String.format(java.util.Locale.US, "%.2f", report?.facialIndexRatio ?: 1.32f))
                             }
                         }
 
@@ -694,7 +694,7 @@ fun FaceReadingScannerScreen(
                                 ) {
                                     Text("${reg.region} (${reg.zone})", style = MaterialTheme.typography.bodySmall)
                                     Text(
-                                        text = "${String.format("%.1f", reg.scorePct)}%",
+                                        text = "${String.format(java.util.Locale.US, "%.1f", reg.scorePct)}%",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (reg.region == selectedZone) gold else teal
                                     )
@@ -813,7 +813,7 @@ fun FaceReadingScannerScreen(
                     ) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("Mukh Samudrika Reading", style = MaterialTheme.typography.titleLarge)
-                            report!!.samudrikaInsights.forEach { line ->
+                            report.samudrikaInsights.forEach { line ->
                                 Text("• $line", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                             }
                         }

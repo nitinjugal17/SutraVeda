@@ -23,6 +23,7 @@ object McpToolRegistry {
         McpToolDescriptor("libre_jyotish.get_active_dasha", "Active Vimshottari, Yogini, Jaimini Chara & Ashtottari cycles", "jyotish"),
         McpToolDescriptor("libre_jyotish.check_birth_time_sensitivity", "Minute-shift sensitivity margins for D1, D9, D10, D60 & Moon Pada", "jyotish"),
         McpToolDescriptor("vedastro.get_facts_and_conventions", "Lahiri sidereal conventions, verified JSON facts vs interpretive framing", "jyotish"),
+        McpToolDescriptor("nadi_jyotish.get_full_nadi_report", "Deva Keralam D150 Nadi Amsha, BNN 1-5-9 trines, Nakshatra Nadi events & 16 Kandams", "jyotish"),
         McpToolDescriptor("openjyotish.get_kp_sublords", "KP Sign, Star & Sub Lords for Lagna and all 9 Grahas", "jyotish"),
         McpToolDescriptor("openjyotish.get_choghadiya_today", "Today's 8 daytime Choghadiya auspicious windows", "jyotish"),
         McpToolDescriptor("openjyotish.get_tajaka_annual", "Annual solar return Muntha, Varsha Pati & Punya Saham", "jyotish"),
@@ -83,6 +84,9 @@ object McpToolRegistry {
                 }
                 "vedastro.get_facts_and_conventions" -> {
                     BirthTimeSensitivityEngine.buildConventionsAndFactsJson(profile, summary.jyotish)
+                }
+                "nadi_jyotish.get_full_nadi_report" -> {
+                    NadiAstrologyEngine.analyze(profile, summary.jyotish).toJson()
                 }
                 "openjyotish.get_kp_sublords" -> JSONObject().apply {
                     put("lagna", summary.jyotish.lagnaSignName)

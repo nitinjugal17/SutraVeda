@@ -50,19 +50,19 @@ data class BirthProfile(
     val notes: String = "",
     val isPrimary: Boolean = true
 ) {
-    fun formattedDate(): String = String.format("%04d-%02d-%02d", year, month, day)
-    fun formattedTime(): String = String.format("%02d:%02d", hour, minute)
+    fun formattedDate(): String = String.format(java.util.Locale.US, "%04d-%02d-%02d", year, month, day)
+    fun formattedTime(): String = String.format(java.util.Locale.US, "%02d:%02d", hour, minute)
     fun formattedTz(): String {
         val sign = if (timezoneOffsetHours >= 0) "+" else "-"
-        val absTz = kotlin.math.abs(timezoneOffsetHours)
-        val h = absTz.toInt()
-        val m = ((absTz - h) * 60).toInt()
-        return String.format("%s%02d:%02d", sign, h, m)
+        val totalMinutes = kotlin.math.round(kotlin.math.abs(timezoneOffsetHours) * 60.0).toInt()
+        val h = totalMinutes / 60
+        val m = totalMinutes % 60
+        return String.format(java.util.Locale.US, "%s%02d:%02d", sign, h, m)
     }
     fun openJyotishCliString(): String =
-        "${formattedDate()} ${formattedTime()} ${formattedTz()} ${String.format("%.4f", latitude)} ${String.format("%.4f", longitude)}"
+        "${formattedDate()} ${formattedTime()} ${formattedTz()} ${String.format(java.util.Locale.US, "%.4f", latitude)} ${String.format(java.util.Locale.US, "%.4f", longitude)}"
     fun signatureKey(): String =
-        "${fullName.trim().lowercase()}|${formattedDate()}|${formattedTime()}|${String.format("%.2f", timezoneOffsetHours)}|${String.format("%.4f", latitude)}|${String.format("%.4f", longitude)}"
+        "${fullName.trim().lowercase(java.util.Locale.US)}|${formattedDate()}|${formattedTime()}|${String.format(java.util.Locale.US, "%.2f", timezoneOffsetHours)}|${String.format(java.util.Locale.US, "%.4f", latitude)}|${String.format(java.util.Locale.US, "%.4f", longitude)}"
 }
 
 data class PlanetPlacement(
@@ -435,7 +435,10 @@ data class RagCitation(
     val tags: String,
     val snippet: String,
     val score: Float,
-    val folderPath: String = "/kb/"
+    val folderPath: String = "/kb/",
+    val ayanamsha: String = "Lahiri / Chitrapaksha",
+    val chartSystem: String = "Sidereal Whole-Sign",
+    val sourceDataset: String = "BPHS / SutraVeda"
 )
 
 data class RoutedQueryItem(
@@ -453,11 +456,31 @@ data class McpToolCallRecord(
     val timestamp: Long = System.currentTimeMillis()
 )
 
+data class OpenSourceLlmPreset(
+    val id: String,
+    val label: String,
+    val provider: String, // "ollama" or "openai_compat"
+    val modelName: String,
+    val defaultUrl: String,
+    val note: String
+)
+
+val OPEN_SOURCE_LLM_PRESETS = listOf(
+    OpenSourceLlmPreset("qwen25", "Qwen 2.5 7B", "ollama", "qwen2.5:7b-instruct", "http://192.168.1.10:11434", "Best balanced reasoning & multilingual"),
+    OpenSourceLlmPreset("aya_indic", "Aya Expanse 8B", "ollama", "aya-expanse:8b", "http://192.168.1.10:11434", "Strong Hindi, Bengali, Odia, Tamil & Kannada"),
+    OpenSourceLlmPreset("gemma2", "Gemma 2 9B", "ollama", "gemma2:9b-instruct", "http://192.168.1.10:11434", "Warm storytelling & natural prose"),
+    OpenSourceLlmPreset("llama31", "Llama 3.1 8B", "ollama", "llama3.1:8b-instruct", "http://192.168.1.10:11434", "Fast robust instruction following"),
+    OpenSourceLlmPreset("deepseek_r1", "DeepSeek-R1 8B", "ollama", "deepseek-r1:8b", "http://192.168.1.10:11434", "Step-by-step analytical reasoning"),
+    OpenSourceLlmPreset("llamacpp", "llama.cpp / LM Studio", "openai_compat", "local-model", "http://192.168.1.10:1234", "OpenAI-compatible /v1/chat/completions")
+)
+
 data class LocalBridgeConfig(
     val bridgeEnabled: Boolean = false,
+    val llmProvider: String = "ollama", // "ollama" or "openai_compat"
     val ollamaBaseUrl: String = "http://192.168.1.10:11434",
-    val ollamaChatModel: String = "qwen2.5-vl:7b",
+    val ollamaChatModel: String = "qwen2.5:7b-instruct",
     val ollamaEmbedModel: String = "nomic-embed-text",
+    val temperature: Float = 0.55f,
     val chromaBaseUrl: String = "http://192.168.1.10:8000",
     val mcpServerUrl: String = "http://192.168.1.10:8765/mcp"
 )

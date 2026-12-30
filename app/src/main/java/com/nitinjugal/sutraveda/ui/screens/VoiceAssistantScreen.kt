@@ -90,7 +90,7 @@ private data class DomainScopeOption(
 )
 
 private val VOICE_DOMAIN_SCOPES = listOf(
-    DomainScopeOption(null, "All 4", "Unified local RAG across all 4 sciences"),
+    DomainScopeOption(null, "All 4", "All 4 Vedic sciences united"),
     DomainScopeOption(DomainType.JYOTISH.id, DomainType.JYOTISH.shortLabel, DomainType.JYOTISH.kbFolder),
     DomainScopeOption(DomainType.NUMEROLOGY.id, DomainType.NUMEROLOGY.shortLabel, DomainType.NUMEROLOGY.kbFolder),
     DomainScopeOption(DomainType.PALMISTRY.id, DomainType.PALMISTRY.shortLabel, DomainType.PALMISTRY.kbFolder),
@@ -119,6 +119,7 @@ fun VoiceAssistantScreen(
     onClearChat: () -> Unit,
     onWaveStyleChange: (String) -> Unit = {}
 ) {
+    val strings = com.nitinjugal.sutraveda.engine.LocalAppStrings.current
     val activeWaveStyle = remember(voiceSettings.waveStyle) {
         VoiceWaveStyle.fromId(voiceSettings.waveStyle)
     }
@@ -161,7 +162,7 @@ fun VoiceAssistantScreen(
             DomainType.NUMEROLOGY.id -> listOf(
                 "Lo Shu missing remedies",
                 "My Moolank and Bhagyank",
-                "Chaldean name vibration"
+                "Anka name vibration"
             )
             DomainType.PALMISTRY.id -> listOf(
                 "Palm & mount synergy",
@@ -312,24 +313,24 @@ fun VoiceAssistantScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         StatusBadgePill(
-                            text = if (voiceStatus.sttAvailable) "STT Ready" else "Text Fallback",
+                            text = if (voiceStatus.sttAvailable) strings.voiceMicReady else strings.voiceTypeMode,
                             isPositive = voiceStatus.sttAvailable,
                             onClick = onRecheckVoice
                         )
                         StatusBadgePill(
                             text = if (voiceStatus.ttsReady) {
-                                "TTS Ready • ${voiceStatus.offlineVoiceCount} offline"
+                                "${strings.voiceReadyLabel} • ${voiceStatus.offlineVoiceCount}"
                             } else {
-                                "TTS Loading"
+                                strings.voiceLoadingLabel
                             },
                             isPositive = voiceStatus.ttsReady
                         )
                         StatusBadgePill(
-                            text = "KB: $knowledgeChunkCount chunks",
+                            text = "${strings.shastraCountPrefix}: $knowledgeChunkCount",
                             isPositive = knowledgeChunkCount > 0
                         )
                         StatusBadgePill(
-                            text = "Pitch ${String.format("%.2f", voiceSettings.speechPitch)}x • ${describeVoicePitch(voiceSettings.speechPitch)}",
+                            text = "Pitch ${String.format(java.util.Locale.US, "%.2f", voiceSettings.speechPitch)}x • ${describeVoicePitch(voiceSettings.speechPitch)}",
                             isPositive = true,
                             onClick = { showSettings = true }
                         )
@@ -352,7 +353,7 @@ fun VoiceAssistantScreen(
                             onTestVoice = {
                                 val tone = describeVoicePitch(voiceSettings.speechPitch).lowercase()
                                 onSpeak(
-                                    "Previewing your $tone offline voice at ${String.format("%.2f", voiceSettings.speechPitch)} pitch. SutraVeda is ready to answer your questions.",
+                                    "Previewing your $tone offline voice at ${String.format(java.util.Locale.US, "%.2f", voiceSettings.speechPitch)} pitch. SutraVeda is ready to answer your questions.",
                                     null
                                 )
                             }
@@ -370,10 +371,18 @@ fun VoiceAssistantScreen(
                     ) {
                         VOICE_DOMAIN_SCOPES.forEach { scope ->
                             val selected = selectedDomain == scope.id
+                            val sLabel = when (scope.id) {
+                                null -> strings.domainAll
+                                DomainType.JYOTISH.id -> strings.domainJyotish
+                                DomainType.NUMEROLOGY.id -> strings.domainAnka
+                                DomainType.PALMISTRY.id -> strings.domainPalm
+                                DomainType.FACE_READING.id -> strings.domainFace
+                                else -> scope.label
+                            }
                             FilterChip(
                                 selected = selected,
                                 onClick = { selectedDomain = scope.id },
-                                label = { Text(scope.label) },
+                                label = { Text(sLabel) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                     selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -438,7 +447,7 @@ fun VoiceAssistantScreen(
                                             )
                                         }
                                         Text(
-                                            text = "Every question searches your on-device Room Shastra knowledge base and responds with spoken TTS playback plus traceable citations.",
+                                            text = "Every question draws from your device's Shastra & Itihāsa library and answers aloud with Mahābhārata & Rāmāyaṇa wisdom.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -503,7 +512,7 @@ fun VoiceAssistantScreen(
                                 onValueChange = { fallbackInput = it },
                                 placeholder = {
                                     Text(
-                                        text = "Type fallback query (${activeScope.label})...",
+                                        text = "${strings.voiceAskInWriting}...",
                                         style = MaterialTheme.typography.bodyMedium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -638,11 +647,10 @@ private fun VoiceTranscriptCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = if (message.isUser) {
-                        "You • ${message.modeLabel}"
-                    } else {
-                        message.activeToolName ?: "Local RAG"
-                    },
+                    text = com.nitinjugal.sutraveda.engine.AppLocalization.localizedBadge(
+                        if (message.isUser) message.modeLabel else message.activeToolName,
+                        com.nitinjugal.sutraveda.engine.LocalAppStrings.current
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = if (message.isUser) {
                         MaterialTheme.colorScheme.onPrimaryContainer
@@ -701,7 +709,7 @@ private fun VoiceTranscriptCard(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "${citations.size} local Shastra citations",
+                        text = "${citations.size} ${com.nitinjugal.sutraveda.engine.LocalAppStrings.current.shastraReferencesLabel}",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )

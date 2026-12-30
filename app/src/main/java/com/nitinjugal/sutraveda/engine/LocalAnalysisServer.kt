@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -71,6 +72,8 @@ interface LocalServerDataProvider {
     fun getKnowledgeChunkCount(): Int
     fun getChatMessageCount(): Int
     fun getVoiceStatusText(): String
+    fun getAllProfiles(): List<BirthProfile> = emptyList()
+    fun getCircleOverview(): com.nitinjugal.sutraveda.model.CircleOverviewReport? = null
     suspend fun runFullAnalysis(
         overrideProfile: BirthProfile?,
         palmWidthRatio: Float?,
@@ -162,6 +165,12 @@ class LocalAnalysisServer(
             isRunning = false,
             lastEndpoint = "Stopped"
         )
+    }
+
+    /** Fully releases background coroutine scope when the owning ViewModel is cleared. */
+    fun shutdown() {
+        stop()
+        serverScope.cancel()
     }
 
     fun clearLogs() {
@@ -356,7 +365,7 @@ class LocalAnalysisServer(
                 val overrideProfile = if (hasProfileOverride(req)) {
                     val b = base ?: BirthProfile(1L, "Seeker", 1994, 8, 15, 6, 45, 5.5, 28.6139, 77.2090, "New Delhi")
                     BirthProfile(
-                        id = 1L,
+                        id = b.id,
                         fullName = req.optString("fullName", b.fullName).ifBlank { b.fullName },
                         year = req.optInt("year", b.year).coerceIn(1900, 2100),
                         month = req.optInt("month", b.month).coerceIn(1, 12),
@@ -366,7 +375,11 @@ class LocalAnalysisServer(
                         timezoneOffsetHours = req.optDouble("timezoneOffsetHours", b.timezoneOffsetHours).coerceIn(-12.0, 14.0),
                         latitude = req.optDouble("latitude", b.latitude).coerceIn(-66.0, 66.0),
                         longitude = req.optDouble("longitude", b.longitude).coerceIn(-180.0, 180.0),
-                        cityName = req.optString("cityName", b.cityName).ifBlank { b.cityName }
+                        cityName = req.optString("cityName", b.cityName).ifBlank { b.cityName },
+                        relationship = b.relationship,
+                        relationshipCategory = b.relationshipCategory,
+                        notes = b.notes,
+                        isPrimary = b.isPrimary
                     )
                 } else null
 
@@ -401,6 +414,80 @@ class LocalAnalysisServer(
                 val j = provider.getSummary()?.jyotish
                     ?: return jsonReply(404, """{"error":"Jyotish report unavailable"}""", "Not Found")
                 jsonReply(200, BirthTimeSensitivityEngine.buildConventionsAndFactsJson(provider.getProfile(), j).toString(2))
+            }
+
+            method == "GET" && cleanPath == "/api/nadi" -> {
+                val j = provider.getSummary()?.jyotish
+                    ?: return jsonReply(404, """{"error":"Jyotish report unavailable"}""", "Not Found")
+                jsonReply(200, NadiAstrologyEngine.analyze(provider.getProfile(), j).toJson().toString(2))
+            }
+
+            method == "GET" && cleanPath == "/api/bundle" -> {
+                val sum = provider.getSummary()
+                    ?: return jsonReply(404, """{"error":"No active analysis report. Call POST /api/analyze first."}""", "Not Found")
+                val q = query["q"].orEmpty().trim().ifEmpty { "${sum.jyotish.lagnaSignName} ${sum.jyotish.currentMahadasha} nakshatra" }
+                val citations = runBlocking { provider.searchRag(q, null) }
+                val bundle = BirthTimeSensitivityEngine.buildGroundedLlmBundle(
+                    profile = provider.getProfile(),
+                    report = sum.jyotish,
+                    citations = citations,
+                    question = query["q"]?.takeIf { it.isNotBlank() }
+                )
+                jsonReply(200, bundle.toString(2))
+            }
+
+            method == "GET" && cleanPath == "/api/profiles" -> {
+                val list = provider.getAllProfiles().ifEmpty { listOfNotNull(provider.getProfile()) }
+                val arr = JSONArray()
+                list.forEach { p ->
+                    arr.put(JSONObject().apply {
+                        put("id", p.id)
+                        put("full_name", p.fullName)
+                        put("relationship", p.relationship)
+                        put("relationship_category", p.relationshipCategory)
+                        put("is_primary", p.isPrimary)
+                        put("date", p.formattedDate())
+                        put("time", p.formattedTime())
+                        put("city", p.cityName)
+                        put("timezone_offset_hours", p.timezoneOffsetHours)
+                    })
+                }
+                jsonReply(200, JSONObject().put("count", list.size).put("profiles", arr).toString(2))
+            }
+
+            method == "GET" && cleanPath == "/api/circle" -> {
+                val ov = provider.getCircleOverview()
+                val obj = if (ov == null) {
+                    JSONObject()
+                        .put("total_members", 0)
+                        .put("summary", "No circle members saved yet.")
+                        .put("pairs", JSONArray())
+                } else {
+                    JSONObject().apply {
+                        put("primary_name", ov.primaryName)
+                        put("total_members", ov.totalMembers)
+                        put("family_count", ov.familyCount)
+                        put("career_count", ov.careerCount)
+                        put("social_count", ov.socialCount)
+                        put("family_harmony_score", ov.familyHarmonyScore ?: JSONObject.NULL)
+                        put("career_team_score", ov.careerTeamScore ?: JSONObject.NULL)
+                        put("summary", ov.summaryText)
+                        put("pairs", JSONArray().apply {
+                            ov.pairReports.forEach { r ->
+                                put(JSONObject().apply {
+                                    put("member_name", r.memberProfile.fullName)
+                                    put("relationship", r.relationshipType.label)
+                                    put("focus", r.focus.id)
+                                    put("overall_score", r.overallScore)
+                                    put("harmony_band", r.harmonyBand)
+                                    put("career_tip", r.careerCollaborationTip)
+                                    put("family_tip", r.familyDynamicsTip)
+                                })
+                            }
+                        })
+                    }
+                }
+                jsonReply(200, obj.toString(2))
             }
 
             method == "GET" && cleanPath == "/api/numerology" -> {
@@ -535,19 +622,36 @@ class LocalAnalysisServer(
             method == "GET" && cleanPath == "/api/rag/search" -> {
                 val q = query["q"].orEmpty().trim().ifEmpty { "jupiter career" }
                 val domain = query["domain"]?.takeIf { it.isNotBlank() && it != "all" }
+                val ayanamshaParam = query["ayanamsha"]?.takeIf { it.isNotBlank() }
+                val chartSysParam = query["chart_system"]?.takeIf { it.isNotBlank() }
                 val hits = runBlocking { provider.searchRag(q, domain) }
+                    .let { list ->
+                        if (ayanamshaParam != null) list.filter { it.ayanamsha.contains(ayanamshaParam, ignoreCase = true) } else list
+                    }
+                    .let { list ->
+                        if (chartSysParam != null) list.filter { it.chartSystem.contains(chartSysParam, ignoreCase = true) } else list
+                    }
                 val arr = JSONArray()
                 hits.forEach { c ->
                     arr.put(JSONObject().apply {
                         put("id", c.id)
                         put("domain", c.domain)
+                        put("folder_path", c.folderPath)
                         put("source_title", c.sourceTitle)
+                        put("ayanamsha", c.ayanamsha)
+                        put("chart_system", c.chartSystem)
+                        put("source_dataset", c.sourceDataset)
                         put("tags", c.tags)
                         put("score", c.score.toDouble())
                         put("snippet", c.snippet)
                     })
                 }
-                val out = JSONObject().put("query", q).put("domain", domain ?: "all").put("results", arr)
+                val out = JSONObject()
+                    .put("query", q)
+                    .put("domain", domain ?: "all")
+                    .put("ayanamsha_filter", ayanamshaParam ?: "all")
+                    .put("chart_system_filter", chartSysParam ?: "all")
+                    .put("results", arr)
                 jsonReply(200, out.toString(2))
             }
 
@@ -770,6 +874,12 @@ class LocalAnalysisServer(
             "GET /api/status",
             "POST /api/analyze",
             "GET /api/report",
+            "GET /api/bundle",
+            "GET /api/sensitivity",
+            "GET /api/conventions",
+            "GET /api/nadi",
+            "GET /api/profiles",
+            "GET /api/circle",
             "GET /api/jyotish",
             "GET /api/dashas",
             "GET /api/vargas",

@@ -20,38 +20,50 @@ object OracleConversationalEngine {
     )
 
     fun detectTool(q: String, scopedDomain: String?): String = when {
-        q.contains("saturn") || q.contains("sade sati") || q.contains("transit") || q.contains("gochar") ->
-            "libre_jyotish.check_gochar_transits"
-        q.contains("ashtakavarga") || q.contains("bindu") || q.contains("sav") || q.contains("bav") ->
-            "openjyotish.get_ashtakavarga_337"
-        q.contains("d9") || q.contains("navamsa") || q.contains("varga") || q.contains("divisional") ->
-            "openjyotish.inspect_shodashvarga"
-        q.contains("dasha") || q.contains("period") || q.contains("timing") || q.contains("antar") || q.contains("when") ->
-            "openjyotish.get_active_dasha"
-        q.contains("palm") || q.contains("hand") || q.contains("mount") || q.contains("heart line") || q.contains("fate line") ->
-            "hasta_samudrika.analyze_mounts"
-        q.contains("face") || q.contains("forehead") || q.contains("symmetry") || q.contains("jaw") || q.contains("third") ->
-            "mukh_samudrika.facial_thirds"
-        q.contains("number") || q.contains("loshu") || q.contains("lo shu") || q.contains("moolank") ||
-            q.contains("bhagyank") || q.contains("chaldean") || q.contains("lucky") || q.contains("name") ->
-            "ank_jyotish.loshu_remedies"
+        // Explicit technical audit / calculation proof / sensitivity checks
         q.contains("sensitiv") || q.contains("rectif") || q.contains("margin") || q.contains("exact time") ||
-            q.contains("minute") || q.contains("shift") || q.contains("vedastro") || q.contains("tropical") ||
+            q.contains("minute") || q.contains("vedastro") || q.contains("tropical") ||
             q.contains("librejyotish") || q.contains("ournakshatra") || q.contains("convention") ->
             "libre_jyotish.check_birth_time_sensitivity"
-        q.contains("how") || q.contains("why") || q.contains("where") || q.contains("proof") ||
-            q.contains("calculate") || q.contains("profile") || q.contains("who am") || q.contains("verify") ->
+        q.contains("how did you calculate") || q.contains("how do you know") || q.contains("where did this") ||
+            q.contains("proof") || q.contains("calculate") || q.contains("audit") ||
+            q.contains("who am i") || q.contains("verify") ->
             "sutraveda.calculation_audit_trail"
-        q.contains("career") || q.contains("job") || q.contains("work") || q.contains("business") || q.contains("promotion") ->
+        // Specialized Jyotisha calculators
+        q.contains("saturn transit") || q.contains("sade sati") || q.contains("transit") || q.contains("gochar") ->
+            "libre_jyotish.check_gochar_transits"
+        q.contains("ashtakavarga") || q.contains("bindu") || Regex("\\b(sav|bav)\\b").containsMatchIn(q) ->
+            "openjyotish.get_ashtakavarga_337"
+        Regex("\\b(d9|navamsa|varga|divisional)\\b").containsMatchIn(q) ->
+            "openjyotish.inspect_shodashvarga"
+        // Life topics BEFORE generic "when" / "how" / "lucky"
+        q.contains("career") || q.contains("job") || q.contains("work") || q.contains("business") ||
+            q.contains("startup") || q.contains("promotion") || q.contains("salary") || q.contains("interview") ->
             "sutraveda.career_synthesis"
-        q.contains("love") || q.contains("marriage") || q.contains("partner") || q.contains("relationship") ->
+        q.contains("love") || q.contains("marriage") || q.contains("marry") || q.contains("married") ||
+            q.contains("wedding") || q.contains("spouse") ||
+            q.contains("wife") || q.contains("husband") || q.contains("partner") || q.contains("relationship") ->
             "sutraveda.relationship_synthesis"
-        q.contains("wealth") || q.contains("money") || q.contains("finance") || q.contains("income") || q.contains("rich") ->
+        q.contains("wealth") || q.contains("money") || q.contains("finance") || q.contains("income") ||
+            q.contains("saving") || q.contains("rich") ->
             "sutraveda.wealth_synthesis"
         q.contains("health") || q.contains("vitality") || q.contains("stress") || q.contains("energy") ->
             "sutraveda.health_guidance"
-        q.contains("remedy") || q.contains("remedies") || q.contains("improve") || q.contains("balance") ->
+        q.contains("remedy") || q.contains("remedies") || q.contains("lucky color") || q.contains("lucky colour") ||
+            q.contains("gemstone") || q.contains("vastu") || q.contains("mantra") || q.contains("improve") ->
             "sutraveda.holistic_remedies"
+        // Other 3 sciences (with word boundaries so "handle"/"surface"/"third house" never misfire)
+        Regex("\\b(palm|palms|palmistry|hand|hands|heart line|fate line|life line|head line)\\b").containsMatchIn(q) ||
+            q.contains("mount") ->
+            "hasta_samudrika.analyze_mounts"
+        Regex("\\b(face|faces|facial|forehead|symmetry|jaw|facial thirds)\\b").containsMatchIn(q) ->
+            "mukh_samudrika.facial_thirds"
+        q.contains("numerology") || q.contains("loshu") || q.contains("lo shu") || q.contains("moolank") ||
+            q.contains("bhagyank") || q.contains("chaldean") || q.contains("lucky number") ||
+            Regex("\\b(numbers?|my name|name vibration)\\b").containsMatchIn(q) ->
+            "ank_jyotish.loshu_remedies"
+        q.contains("dasha") || q.contains("period") || q.contains("timing") || q.contains("antar") || q.contains("when") ->
+            "openjyotish.get_active_dasha"
         q.contains("yoga") || q.contains("panchang") || q.contains("nakshatra") || q.contains("tithi") ->
             "openjyotish.get_yogas_panchang"
         scopedDomain == "jyotish" -> "openjyotish.get_active_dasha"
@@ -79,7 +91,7 @@ object OracleConversationalEngine {
         val userName = profile?.fullName?.takeIf { it.isNotBlank() } ?: "there"
         val firstName = userName.substringBefore(' ')
         val profileSourceLine = if (profile != null) {
-            "Profile: ${profile.fullName} • ${profile.formattedDate()} at ${profile.formattedTime()} (UTC${profile.formattedTz()}) • ${profile.cityName} (${String.format("%.2f", profile.latitude)}°, ${String.format("%.2f", profile.longitude)}°)"
+            "Profile: ${profile.fullName} • ${profile.formattedDate()} at ${profile.formattedTime()} (UTC${profile.formattedTz()}) • ${profile.cityName} (${String.format(java.util.Locale.US, "%.2f", profile.latitude)}°, ${String.format(java.util.Locale.US, "%.2f", profile.longitude)}°)"
         } else {
             "Profile: Active local chart • ${j.lagnaSignName} Lagna (edit anytime in Profile tab)"
         }
@@ -114,11 +126,11 @@ object OracleConversationalEngine {
                     appendLine()
                     appendLine("1. Birth Data Used (Source)")
                     appendLine("• $profileSourceLine")
-                    appendLine("• Lahiri Ayanamsa: ${String.format("%.4f", j.ayanamsaDeg)}° (Chitrapaksha sidereal correction)")
+                    appendLine("• Lahiri Ayanamsa: ${String.format(java.util.Locale.US, "%.4f", j.ayanamsaDeg)}° (Chitrapaksha sidereal correction)")
                     appendLine()
                     appendLine("2. Vedic Jyotish (VedicAstrologyEngine)")
-                    appendLine("• Lagna: ${j.lagnaSignName} at ${String.format("%.2f", j.lagnaDegree)}° (${j.lagnaNakshatra} P${j.lagnaPada})")
-                    moonPlanet?.let { appendLine("• Moon: ${it.signName} ${String.format("%.2f", it.degreeInSign)}°, ${it.nakshatra} P${it.pada} → starts Vimshottari at birth") }
+                    appendLine("• Lagna: ${j.lagnaSignName} at ${String.format(java.util.Locale.US, "%.2f", j.lagnaDegree)}° (${j.lagnaNakshatra} P${j.lagnaPada})")
+                    moonPlanet?.let { appendLine("• Moon: ${it.signName} ${String.format(java.util.Locale.US, "%.2f", it.degreeInSign)}°, ${it.nakshatra} P${it.pada} → starts Vimshottari at birth") }
                     appendLine("• Active Vimshottari: ${j.currentMahadasha}–${j.currentAntardasha} ($antarRemLabel)")
                     appendLine("• Sarvashtakavarga: Exact Parashari total = ${av.grandTotal} bindus (Peak H${av.strongestHouse}: ${av.savHouseBindus[av.strongestHouse - 1]} pts)")
                     appendLine()
@@ -128,14 +140,14 @@ object OracleConversationalEngine {
                     appendLine("• Personal Year: ${n.personalYear}")
                     appendLine()
                     appendLine("4. Palmistry & Face Reading (PalmAndFaceVisionEngine)")
-                    appendLine("• Palm: ${if (p.hasImage) "Measured from your photo" else "Using manual ratio sliders"} — ${p.handElement} hand, width ${String.format("%.2f", p.palmWidthRatio)}, finger ${String.format("%.2f", p.fingerLengthRatio)}, dominant ${p.dominantMount} mount")
-                    appendLine("• Face: ${if (f.hasImage) "Measured from your photo" else "Using manual thirds sliders"} — ${f.faceArchetype}, thirds ${(f.upperThirdRatio * 100).toInt()}/${(f.middleThirdRatio * 100).toInt()}/${(f.lowerThirdRatio * 100).toInt()}%, symmetry ${String.format("%.1f", f.symmetryScore)}%")
+                    appendLine("• Palm: ${if (p.hasImage) "Measured from your photo" else "Using manual ratio sliders"} — ${p.handElement} hand, width ${String.format(java.util.Locale.US, "%.2f", p.palmWidthRatio)}, finger ${String.format(java.util.Locale.US, "%.2f", p.fingerLengthRatio)}, dominant ${p.dominantMount} mount")
+                    appendLine("• Face: ${if (f.hasImage) "Measured from your photo" else "Using manual thirds sliders"} — ${f.faceArchetype}, thirds ${(f.upperThirdRatio * 100).toInt()}/${(f.middleThirdRatio * 100).toInt()}/${(f.lowerThirdRatio * 100).toInt()}%, symmetry ${String.format(java.util.Locale.US, "%.1f", f.symmetryScore)}%")
                     appendLine()
                     append("Note: Everything runs locally in ${summary.totalParallelMs} ms with zero cloud servers. If your palm or face uses sliders instead of a photo, upload a clear well-lit photo in Charts Studio for real image analysis.")
                 }.trim()
                 val spoke = "Hi $firstName. Every detail in your reading comes directly from your saved profile" +
                     (if (profile != null) ", born on ${profile.formattedDate()} at ${profile.formattedTime()} in ${profile.cityName}" else "") +
-                    ". Using Lahiri Ayanamsa of ${String.format("%.2f", j.ayanamsaDeg)} degrees, your rising sign is ${j.lagnaSignName}, and your Moon is in ${j.moonSign}, ${j.janmaNakshatra} Nakshatra. " +
+                    ". Using Lahiri Ayanamsa of ${String.format(java.util.Locale.US, "%.2f", j.ayanamsaDeg)} degrees, your rising sign is ${j.lagnaSignName}, and your Moon is in ${j.moonSign}, ${j.janmaNakshatra} Nakshatra. " +
                     "That Moon placement places you in ${j.currentMahadasha} Mahadasha and ${j.currentAntardasha} Antardasha right now. " +
                     "Your numerology gives Moolank ${n.moolank} and Bhagyank ${n.bhagyank}, with your Chaldean name totaling ${n.chaldeanTotal}. " +
                     "Your palm is currently analyzed as ${if (p.hasImage) "an uploaded photo" else "manual sliders"}, and your face is analyzed as ${if (f.hasImage) "an uploaded photo" else "manual sliders"}. Everything runs right here on your phone, completely offline."
@@ -152,7 +164,7 @@ object OracleConversationalEngine {
                     appendLine("Conventions: ${sens.ayanamsha} • ${sens.chartSystem}")
                     appendLine()
                     appendLine("1. Astronomical Facts (Verified JSON)")
-                    appendLine("• Lagna: ${j.lagnaSignName} ${String.format("%.2f", j.lagnaDegree)}° • Moon: ${j.moonSign} (${j.janmaNakshatra} P${j.janmaPada})")
+                    appendLine("• Lagna: ${j.lagnaSignName} ${String.format(java.util.Locale.US, "%.2f", j.lagnaDegree)}° • Moon: ${j.moonSign} (${j.janmaNakshatra} P${j.janmaPada})")
                     appendLine("• Sarvashtakavarga Total: ${av.grandTotal} bindus • Overall Stability: ${sens.overallRating}")
                     appendLine()
                     appendLine("2. Minute-Shift Sensitivity Margins (earlier / later)")
@@ -407,7 +419,7 @@ object OracleConversationalEngine {
                     appendLine("Source: $sourceLabel")
                     appendLine()
                     appendLine("• Face Style: ${f.faceArchetype} — ${archetypePlainMeaning(f.faceArchetype)}")
-                    appendLine("• Balance Score (Symmetry): ${String.format("%.1f", f.symmetryScore)}% (Golden 3-Zone Harmony: ${String.format("%.1f", f.goldenRatioHarmony)}%)")
+                    appendLine("• Balance Score (Symmetry): ${String.format(java.util.Locale.US, "%.1f", f.symmetryScore)}% (Golden 3-Zone Harmony: ${String.format(java.util.Locale.US, "%.1f", f.goldenRatioHarmony)}%)")
                     appendLine("• Your 3 Face Zones vs Ideal 33/33/33%:")
                     appendLine("  – Upper (Forehead / Thinking): ${(f.upperThirdRatio * 100).toInt()}%")
                     appendLine("  – Middle (Eyes & Nose / Action): ${(f.middleThirdRatio * 100).toInt()}%")
@@ -498,10 +510,10 @@ object OracleConversationalEngine {
                     appendLine("Full 4-Science Reading for $userName")
                     appendLine(profileSourceLine)
                     appendLine()
-                    appendLine("• Jyotish (Vedic Chart): ${j.lagnaSignName} Lagna (${String.format("%.1f", j.lagnaDegree)}°), ${j.moonSign} Moon (${j.janmaNakshatra} P${j.janmaPada}), ${j.sunSign} Sun. Active ${j.currentMahadasha}–${j.currentAntardasha} Dasha ($antarRemLabel). Standout: $yoga. Exact SAV total: ${av.grandTotal} bindus (Peak H${av.strongestHouse}: ${av.savHouseBindus[av.strongestHouse - 1]}).")
+                    appendLine("• Jyotish (Vedic Chart): ${j.lagnaSignName} Lagna (${String.format(java.util.Locale.US, "%.1f", j.lagnaDegree)}°), ${j.moonSign} Moon (${j.janmaNakshatra} P${j.janmaPada}), ${j.sunSign} Sun. Active ${j.currentMahadasha}–${j.currentAntardasha} Dasha ($antarRemLabel). Standout: $yoga. Exact SAV total: ${av.grandTotal} bindus (Peak H${av.strongestHouse}: ${av.savHouseBindus[av.strongestHouse - 1]}).")
                     appendLine("• Anka (Numerology): Moolank ${n.moolank} (${n.moolankRuler}) / Bhagyank ${n.bhagyank} (${n.bhagyankRuler}), Chaldean ${n.chaldeanTotal} (Root ${n.chaldeanSingle}), Personal Year ${n.personalYear}, strong $completePlane.")
                     appendLine("• Palmistry: ${p.handElement} hand led by the ${p.dominantMount} mount (${if (p.hasImage) "photo analyzed" else "manual sliders"}). ${p.lines.firstOrNull()?.interpretation.orEmpty()}")
-                    appendLine("• Face Reading: ${f.faceArchetype} profile with ${String.format("%.1f", f.symmetryScore)}% symmetry (${if (f.hasImage) "photo analyzed" else "manual sliders"}).")
+                    appendLine("• Face Reading: ${f.faceArchetype} profile with ${String.format(java.util.Locale.US, "%.1f", f.symmetryScore)}% symmetry (${if (f.hasImage) "photo analyzed" else "manual sliders"}).")
                     if (topCitation != null) {
                         appendLine()
                         appendLine("Grounded Sutra (${topCitation.sourceTitle}): ${topCitation.snippet}")
@@ -529,16 +541,23 @@ object OracleConversationalEngine {
      */
     fun humanizeForSpeech(raw: String): String {
         var s = raw
-        // Replace astrological symbols & punctuation
-        s = s.replace("•", ". ")
+        // Remove emojis & decorative symbols so TTS never reads "sparkles" or "pray emoji"
+        s = s.replace(Regex("[\\uD83C-\\uDBFF\\uDC00-\\uDFFF]+"), " ")
+        s = s.replace(Regex("[🕉🙏✨🌿💅❓🎨🧭💎📕💛🎵🍃★✓•|]+"), ". ")
         s = s.replace("—", ", ")
-        s = s.replace("–", " and ")
+        s = s.replace("–", " to ")
         s = s.replace("°", " degrees")
         s = s.replace("%", " percent")
-        s = s.replace("→", " becomes ")
+        s = s.replace("→", " leading to ")
         s = s.replace("×", " times ")
-        s = s.replace(Regex("[*#_`]"), "")
-        // Expand shorthand house/chart codes
+        s = s.replace(Regex("[*#_`~\"<>]"), "")
+        s = s.replace(Regex("https?://\\S+"), "")
+        // Expand classical Jyotisha shorthand naturally for spoken listening
+        s = s.replace(Regex("\\bD1\\b"), "birth chart")
+        s = s.replace(Regex("\\bD9\\b"), "Navamsa chart")
+        s = s.replace(Regex("\\bD10\\b"), "Dasamsa career chart")
+        s = s.replace(Regex("\\bD60\\b"), "Shashtiamsa chart")
+        s = s.replace(Regex("\\bD150\\b"), "Nadi Amsha")
         s = s.replace(Regex("\\bH(\\d{1,2})\\b"), "house $1")
         s = s.replace(Regex("\\bP([1-4])\\b"), "Pada $1")
         s = s.replace(Regex("\\byrs\\b", RegexOption.IGNORE_CASE), "years")
@@ -547,10 +566,19 @@ object OracleConversationalEngine {
         s = s.replace(Regex("\\bpts\\b", RegexOption.IGNORE_CASE), "points")
         s = s.replace(Regex("\\bSAV\\b"), "Sarvashtakavarga")
         s = s.replace(Regex("\\bBAV\\b"), "Bhinnashtakavarga")
+        s = s.replace(Regex("\\bBNN\\b"), "Bhrigu Nandi Nadi")
+        s = s.replace(Regex("\\bAK\\b"), "Atmakaraka")
+        s = s.replace(Regex("\\bAmK\\b"), "Amatyakaraka")
+        s = s.replace(Regex("\\bDK\\b"), "Darakaraka")
+        s = s.replace(Regex("\\bAL\\b"), "Arudha Lagna")
+        s = s.replace(Regex("\\bUL\\b"), "Upapada Lagna")
         s = s.replace(Regex("\\bDOB\\b"), "date of birth")
-        // Collapse multiple dots/spaces
+        // Preserve paragraph breaks softly while collapsing excess whitespace
+        s = s.replace(Regex("\\r?\\n{2,}"), ". ")
+        s = s.replace(Regex("\\r?\\n"), ". ")
         s = s.replace(Regex("\\s+"), " ")
         s = s.replace(Regex("(\\.\\s*){2,}"), ". ")
+        s = s.replace(Regex("^\\.\\s*"), "")
         return s.trim()
     }
 

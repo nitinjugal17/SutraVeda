@@ -130,9 +130,9 @@ fun McpAndBridgeCards(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Local LAN Companion Bridge", style = MaterialTheme.typography.titleLarge)
+                        Text("Open-Source LLM & Companion Bridge", style = MaterialTheme.typography.titleLarge)
                         Text(
-                            text = "Optional: link your PC running Ollama, ChromaDB & LibreJyotish MCP",
+                            text = "Connect Ollama, llama.cpp, LM Studio, or vLLM (Qwen 2.5, Aya Expanse Indic, Gemma 2, Llama 3.1, DeepSeek-R1)",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -143,10 +143,44 @@ fun McpAndBridgeCards(
                         modifier = Modifier.testTag("switch_lan_bridge")
                     )
                 }
+                Text("1-Tap Open-Source Model Presets", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    com.nitinjugal.sutraveda.model.OPEN_SOURCE_LLM_PRESETS.forEach { preset ->
+                        FilterChip(
+                            selected = bridgeConfig.ollamaChatModel == preset.modelName && bridgeConfig.llmProvider == preset.provider,
+                            onClick = {
+                                onUpdateBridgeConfig(
+                                    bridgeConfig.copy(
+                                        llmProvider = preset.provider,
+                                        ollamaChatModel = preset.modelName,
+                                        ollamaBaseUrl = preset.defaultUrl
+                                    )
+                                )
+                            },
+                            label = { Text(preset.label, style = MaterialTheme.typography.labelSmall) },
+                            modifier = Modifier.testTag("llm_preset_${preset.id}")
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = bridgeConfig.llmProvider == "ollama",
+                        onClick = { onUpdateBridgeConfig(bridgeConfig.copy(llmProvider = "ollama")) },
+                        label = { Text("Ollama (/api/chat)", style = MaterialTheme.typography.labelSmall) }
+                    )
+                    FilterChip(
+                        selected = bridgeConfig.llmProvider == "openai_compat",
+                        onClick = { onUpdateBridgeConfig(bridgeConfig.copy(llmProvider = "openai_compat")) },
+                        label = { Text("OpenAI-Compat (/v1)", style = MaterialTheme.typography.labelSmall) }
+                    )
+                }
                 OutlinedTextField(
                     value = bridgeConfig.ollamaBaseUrl,
                     onValueChange = { onUpdateBridgeConfig(bridgeConfig.copy(ollamaBaseUrl = it)) },
-                    label = { Text("Ollama LAN URL") },
+                    label = { Text(if (bridgeConfig.llmProvider == "openai_compat") "Server URL (llama.cpp / LM Studio / vLLM)" else "Ollama LAN URL") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

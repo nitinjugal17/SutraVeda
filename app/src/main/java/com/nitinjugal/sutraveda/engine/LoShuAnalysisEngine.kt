@@ -239,7 +239,7 @@ object LoShuAnalysisEngine {
         val safeMonth = month.coerceIn(1, 12)
         val safeYear = year.coerceIn(1900, 2100)
 
-        val dobStr = String.format("%02d%02d%04d", safeDay, safeMonth, safeYear)
+        val dobStr = String.format(java.util.Locale.US, "%02d%02d%04d", safeDay, safeMonth, safeYear)
         val rawDigits = dobStr.map { it - '0' }.filter { it in 1..9 }
 
         val moolank = reduceSingle(safeDay)
@@ -342,7 +342,7 @@ object LoShuAnalysisEngine {
 
         return LoShuCalculationBreakdown(
             fullName = fullName.ifBlank { "Seeker" },
-            dobFormatted = String.format("%02d-%02d-%04d", safeDay, safeMonth, safeYear),
+            dobFormatted = String.format(java.util.Locale.US, "%02d-%02d-%04d", safeDay, safeMonth, safeYear),
             rawDigits = rawDigits,
             driverFormula = driverFormula,
             moolank = moolank,

@@ -15,19 +15,59 @@ import org.json.JSONObject
  */
 object MultiDomainOrchestrator {
 
+    data class ProfileBaselineBiometrics(
+        val palmWidthRatio: Float,
+        val palmFingerRatio: Float,
+        val faceUpperRatio: Float,
+        val faceMiddleRatio: Float,
+        val faceLowerRatio: Float
+    )
+
+    /**
+     * Deterministic per-profile baseline biometrics derived from each profile's unique
+     * birth signature (so different profiles never share identical default Palm/Face
+     * readings when no photo has been uploaded yet).
+     */
+    fun baselineBiometricsFor(profile: BirthProfile): ProfileBaselineBiometrics {
+        val h1 = kotlin.math.abs(profile.signatureKey().hashCode().toLong())
+        val h2 = kotlin.math.abs((profile.fullName.trim().lowercase() + "|" + profile.year + "|" + profile.month + "|" + profile.day + "|" + profile.hour + "|" + profile.minute).hashCode().toLong() * 31L + 17L)
+        val h3 = kotlin.math.abs((profile.latitude * 1000).toLong() * 131L + (profile.longitude * 1000).toLong() * 17L + profile.day * 7L)
+
+        val palmW = (0.68f + ((h1 % 260L) / 1000f)).coerceIn(0.68f, 0.94f)
+        val palmF = (0.67f + ((h2 % 240L) / 1000f)).coerceIn(0.67f, 0.91f)
+
+        val uRaw = 0.28f + ((h1 % 110L) / 1000f)
+        val mRaw = 0.28f + ((h3 % 110L) / 1000f)
+        val lRaw = (1.0f - uRaw - mRaw).coerceIn(0.24f, 0.44f)
+        val sum = uRaw + mRaw + lRaw
+        return ProfileBaselineBiometrics(
+            palmWidthRatio = palmW,
+            palmFingerRatio = palmF,
+            faceUpperRatio = uRaw / sum,
+            faceMiddleRatio = mRaw / sum,
+            faceLowerRatio = lRaw / sum
+        )
+    }
+
     suspend fun runAllParallel(
         profile: BirthProfile,
         palmBitmap: Bitmap? = null,
         palmUri: String? = null,
-        palmWidthRatio: Float = 0.80f,
-        palmFingerRatio: Float = 0.78f,
+        palmWidthRatio: Float? = null,
+        palmFingerRatio: Float? = null,
         faceBitmap: Bitmap? = null,
         faceUri: String? = null,
-        faceUpperRatio: Float = 0.33f,
-        faceMiddleRatio: Float = 0.34f,
-        faceLowerRatio: Float = 0.33f
+        faceUpperRatio: Float? = null,
+        faceMiddleRatio: Float? = null,
+        faceLowerRatio: Float? = null
     ): PipelineRunSummary = coroutineScope {
         val t0 = System.nanoTime()
+        val base = baselineBiometricsFor(profile)
+        val pW = palmWidthRatio ?: base.palmWidthRatio
+        val pF = palmFingerRatio ?: base.palmFingerRatio
+        val fU = faceUpperRatio ?: base.faceUpperRatio
+        val fM = faceMiddleRatio ?: base.faceMiddleRatio
+        val fL = faceLowerRatio ?: base.faceLowerRatio
 
         val jyotishDeferred = async(Dispatchers.Default) {
             VedicAstrologyEngine.analyze(profile)
@@ -36,10 +76,10 @@ object MultiDomainOrchestrator {
             NumerologyEngine.analyze(profile)
         }
         val palmDeferred = async(Dispatchers.Default) {
-            PalmAndFaceVisionEngine.analyzePalm(palmBitmap, palmUri, palmWidthRatio, palmFingerRatio)
+            PalmAndFaceVisionEngine.analyzePalm(palmBitmap, palmUri, pW, pF)
         }
         val faceDeferred = async(Dispatchers.Default) {
-            PalmAndFaceVisionEngine.analyzeFace(faceBitmap, faceUri, faceUpperRatio, faceMiddleRatio, faceLowerRatio)
+            PalmAndFaceVisionEngine.analyzeFace(faceBitmap, faceUri, fU, fM, fL)
         }
 
         val jyotish = jyotishDeferred.await()

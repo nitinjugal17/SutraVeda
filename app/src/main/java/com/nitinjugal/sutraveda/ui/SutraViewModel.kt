@@ -62,8 +62,8 @@ class SutraViewModel(application: Application) : AndroidViewModel(application) {
         SutraDatabase::class.java,
         "sutraveda_offline.db"
     )
-        .addMigrations(SutraDatabase.MIGRATION_2_3)
-        .fallbackToDestructiveMigration(true)
+        .addMigrations(SutraDatabase.MIGRATION_2_3, SutraDatabase.MIGRATION_3_4)
+        .fallbackToDestructiveMigrationOnDowngrade(true)
         .build()
 
     private val repository = SutraRepository(database)
@@ -121,6 +121,58 @@ class SutraViewModel(application: Application) : AndroidViewModel(application) {
     private val _isPipelineRunning = MutableStateFlow(false)
     val isPipelineRunning: StateFlow<Boolean> = _isPipelineRunning.asStateFlow()
 
+    private data class ProfileBiometrics(
+        val palmUri: Uri? = null,
+        val palmEdge: Bitmap? = null,
+        val palmCaptured: Bitmap? = null,
+        val palmBitmap: Bitmap? = null,
+        val faceUri: Uri? = null,
+        val faceCaptured: Bitmap? = null,
+        val faceBitmap: Bitmap? = null,
+        val palmWidthRatio: Float? = null,
+        val palmFingerRatio: Float? = null,
+        val faceUpperRatio: Float? = null,
+        val faceMiddleRatio: Float? = null,
+        val faceLowerRatio: Float? = null
+    )
+
+    // Strictly isolated per profile ID so Palm/Face photos & sliders NEVER leak across profiles
+    private val biometricsByProfile = mutableMapOf<Long, ProfileBiometrics>()
+
+    private fun saveCurrentBiometricsInto(profileId: Long) {
+        biometricsByProfile[profileId] = ProfileBiometrics(
+            palmUri = _palmUri.value,
+            palmEdge = _palmEdgeBitmap.value,
+            palmCaptured = _palmCapturedBitmap.value,
+            palmBitmap = cachedPalmBitmap,
+            faceUri = _faceUri.value,
+            faceCaptured = _faceCapturedBitmap.value,
+            faceBitmap = cachedFaceBitmap,
+            palmWidthRatio = _palmWidthRatio.value,
+            palmFingerRatio = _palmFingerRatio.value,
+            faceUpperRatio = _faceUpperRatio.value,
+            faceMiddleRatio = _faceMiddleRatio.value,
+            faceLowerRatio = _faceLowerRatio.value
+        )
+    }
+
+    private fun restoreBiometricsFor(profile: BirthProfile) {
+        val base = MultiDomainOrchestrator.baselineBiometricsFor(profile)
+        val saved = biometricsByProfile[profile.id]
+        _palmUri.value = saved?.palmUri
+        _palmEdgeBitmap.value = saved?.palmEdge
+        _palmCapturedBitmap.value = saved?.palmCaptured
+        cachedPalmBitmap = saved?.palmBitmap
+        _faceUri.value = saved?.faceUri
+        _faceCapturedBitmap.value = saved?.faceCaptured
+        cachedFaceBitmap = saved?.faceBitmap
+        _palmWidthRatio.value = saved?.palmWidthRatio ?: base.palmWidthRatio
+        _palmFingerRatio.value = saved?.palmFingerRatio ?: base.palmFingerRatio
+        _faceUpperRatio.value = saved?.faceUpperRatio ?: base.faceUpperRatio
+        _faceMiddleRatio.value = saved?.faceMiddleRatio ?: base.faceMiddleRatio
+        _faceLowerRatio.value = saved?.faceLowerRatio ?: base.faceLowerRatio
+    }
+
     private val _palmUri = MutableStateFlow<Uri?>(null)
     val palmUri: StateFlow<Uri?> = _palmUri.asStateFlow()
 
@@ -177,11 +229,39 @@ class SutraViewModel(application: Application) : AndroidViewModel(application) {
     private val _feedbackBanner = MutableStateFlow<String?>(null)
     val feedbackBanner: StateFlow<String?> = _feedbackBanner.asStateFlow()
 
+    private val _freshShloka = MutableStateFlow<com.nitinjugal.sutraveda.engine.ItihasaShlokaEngine.ShlokaEntry?>(null)
+    val freshShloka: StateFlow<com.nitinjugal.sutraveda.engine.ItihasaShlokaEngine.ShlokaEntry?> = _freshShloka.asStateFlow()
+
+    private val _isFetchingShloka = MutableStateFlow(false)
+    val isFetchingShloka: StateFlow<Boolean> = _isFetchingShloka.asStateFlow()
+
+    private var freshShlokaCounter = 0
+
+    fun fetchFreshShloka() {
+        viewModelScope.launch {
+            _isFetchingShloka.value = true
+            try {
+                val preferHindi = voiceSettings.value.showHindiShlokaMeaning
+                val entry = com.nitinjugal.sutraveda.engine.ItihasaShlokaEngine.fetchFreshGitaVerseOrFallback(freshShlokaCounter++, preferHindi)
+                _freshShloka.value = entry
+                _feedbackBanner.value = if (entry.id.startsWith("live_")) {
+                    "Fresh verse received: ${entry.sourceTitle}"
+                } else {
+                    "Sacred verse from offline Itihāsa library: ${entry.sourceTitle}"
+                }
+            } finally {
+                _isFetchingShloka.value = false
+            }
+        }
+    }
+
     private val localServer = LocalAnalysisServer(object : LocalServerDataProvider {
         override fun getProfile(): BirthProfile? = primaryProfile.value
         override fun getSummary(): PipelineRunSummary? = _pipelineSummary.value
         override fun getKnowledgeChunkCount(): Int = knowledgeChunks.value.size
         override fun getChatMessageCount(): Int = chatMessages.value.size
+        override fun getAllProfiles(): List<BirthProfile> = allProfiles.value
+        override fun getCircleOverview(): CircleOverviewReport? = _circleOverview.value
         override fun getVoiceStatusText(): String = buildString {
             append(if (voiceStatus.value.sttAvailable) "STT ready" else "STT fallback")
             append(" • ${voiceStatus.value.offlineVoiceCount} offline TTS voices")
@@ -244,14 +324,25 @@ class SutraViewModel(application: Application) : AndroidViewModel(application) {
                     focusedMemberId = _focusedMemberId.value
                 )
             }
-            val mcp = McpToolRegistry.invokeLocal(ans.toolName, _pipelineSummary.value)
+            val mcp = McpToolRegistry.invokeLocal(ans.toolName, _pipelineSummary.value, profile = primaryProfile.value)
             _lastMcpCall.value = mcp
+            val bundle = _pipelineSummary.value?.let { sum ->
+                com.nitinjugal.sutraveda.engine.BirthTimeSensitivityEngine.buildGroundedLlmBundle(
+                    profile = primaryProfile.value,
+                    report = sum.jyotish,
+                    citations = ans.citations,
+                    question = question,
+                    mcpToolName = ans.toolName,
+                    mcpResponseJson = mcp.responseJson
+                )
+            }
             return JSONObject().apply {
                 put("question", question)
                 put("tool", ans.toolName)
                 put("answer", ans.text)
                 put("spoken_text", spoken)
                 put("citations", JSONArray(serializeCitations(ans.citations)))
+                if (bundle != null) put("grounded_llm_bundle", bundle)
             }
         }
     })
@@ -273,9 +364,16 @@ class SutraViewModel(application: Application) : AndroidViewModel(application) {
                 repository.saveProfile(defaultProfile)
                 runAllEngines(defaultProfile)
             }
-            // Keep TTS rate/pitch in sync with persisted settings
+            // Keep TTS rate/pitch & selected offline Oracle language synced with persisted settings
+            var lastLangId = ""
             prefsStore.settings.collect { s ->
                 voiceManager.applyTtsSettings(s.speechRate, s.speechPitch)
+                voiceManager.applySanskritVoiceMode(s.sanskritVoiceMode)
+                if (s.oracleLanguageId != lastLangId) {
+                    lastLangId = s.oracleLanguageId
+                    val lang = com.nitinjugal.sutraveda.engine.OracleLanguage.fromId(s.oracleLanguageId)
+                    voiceManager.applyLanguage(lang.bcp47Tag, lang.englishName)
+                }
             }
         }
         viewModelScope.launch {
@@ -340,6 +438,21 @@ class SutraViewModel(application: Application) : AndroidViewModel(application) {
             val savedId = repository.saveProfile(profile)
             val saved = profile.copy(id = savedId, isPrimary = true)
             runAllEngines(saved)
+            // Refresh any open relationship analysis and active RAG results immediately
+            _activeRelationshipReport.value?.let { openPair ->
+                if (openPair.memberProfile.id != savedId) {
+                    analyzeRelationship(openPair.memberProfile.id, openPair.focus)
+                } else {
+                    _activeRelationshipReport.value = null
+                }
+            }
+            if (_ragResults.value.isNotEmpty()) {
+                runLibrarySearch(
+                    query = "${saved.fullName} ${saved.cityName} lagna dasha",
+                    domainFilter = null
+                )
+            }
+            _feedbackBanner.value = "Updated ${saved.fullName} (${saved.formattedDate()}) — all charts, mindmaps & remedies recalculated."
         }
     }
 
@@ -355,7 +468,7 @@ class SutraViewModel(application: Application) : AndroidViewModel(application) {
             }
             rebuildCircleSnapshots(repository.getAllProfilesSnapshot())
             _feedbackBanner.value = if (isNew) {
-                "Added ${saved.fullName} (${saved.relationship}) to Room offline circle."
+                "Added ${saved.fullName} (${saved.relationship}) to your Patrika Vault."
             } else {
                 "Updated ${saved.fullName} (${saved.relationship})."
             }
@@ -364,13 +477,16 @@ class SutraViewModel(application: Application) : AndroidViewModel(application) {
 
     fun switchActiveProfile(profileId: Long) {
         viewModelScope.launch {
+            primaryProfile.value?.let { prev -> saveCurrentBiometricsInto(prev.id) }
             repository.switchPrimaryProfile(profileId)
             val next = repository.getProfileById(profileId) ?: return@launch
             if (_focusedMemberId.value == profileId) {
                 _focusedMemberId.value = null
             }
+            // Swap in the target profile's own isolated Palm/Face photos & ratios (zero cross-leak!)
+            restoreBiometricsFor(next)
             runAllEngines(next)
-            _feedbackBanner.value = "Active profile switched to ${next.fullName}."
+            _feedbackBanner.value = "Active profile switched to ${next.fullName} (unique Jyotish, Anka, Palm & Face)."
         }
     }
 
@@ -378,14 +494,15 @@ class SutraViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val removed = repository.deleteMemberProfile(profileId)
             if (removed) {
+                biometricsByProfile.remove(profileId)
                 if (_focusedMemberId.value == profileId) _focusedMemberId.value = null
                 if (_activeRelationshipReport.value?.memberProfile?.id == profileId) {
                     _activeRelationshipReport.value = null
                 }
                 rebuildCircleSnapshots(repository.getAllProfilesSnapshot())
-                _feedbackBanner.value = "Member removed from offline database."
+                _feedbackBanner.value = "Member removed from your Patrika Vault."
             } else {
-                _feedbackBanner.value = "Keep at least one profile in the database."
+                _feedbackBanner.value = "Keep at least one birth chart in your Vault."
             }
         }
     }
@@ -431,17 +548,29 @@ class SutraViewModel(application: Application) : AndroidViewModel(application) {
     private fun runAllEngines(profile: BirthProfile) {
         viewModelScope.launch {
             _isPipelineRunning.value = true
+            val bio = biometricsByProfile[profile.id]
+            val base = MultiDomainOrchestrator.baselineBiometricsFor(profile)
+            val useW = bio?.palmWidthRatio ?: base.palmWidthRatio
+            val useF = bio?.palmFingerRatio ?: base.palmFingerRatio
+            val useU = bio?.faceUpperRatio ?: base.faceUpperRatio
+            val useM = bio?.faceMiddleRatio ?: base.faceMiddleRatio
+            val useL = bio?.faceLowerRatio ?: base.faceLowerRatio
+            _palmWidthRatio.value = useW
+            _palmFingerRatio.value = useF
+            _faceUpperRatio.value = useU
+            _faceMiddleRatio.value = useM
+            _faceLowerRatio.value = useL
             val result = MultiDomainOrchestrator.runAllParallel(
                 profile = profile,
-                palmBitmap = cachedPalmBitmap,
-                palmUri = _palmUri.value?.toString(),
-                palmWidthRatio = _palmWidthRatio.value,
-                palmFingerRatio = _palmFingerRatio.value,
-                faceBitmap = cachedFaceBitmap,
-                faceUri = _faceUri.value?.toString(),
-                faceUpperRatio = _faceUpperRatio.value,
-                faceMiddleRatio = _faceMiddleRatio.value,
-                faceLowerRatio = _faceLowerRatio.value
+                palmBitmap = bio?.palmBitmap,
+                palmUri = bio?.palmUri?.toString(),
+                palmWidthRatio = useW,
+                palmFingerRatio = useF,
+                faceBitmap = bio?.faceBitmap,
+                faceUri = bio?.faceUri?.toString(),
+                faceUpperRatio = useU,
+                faceMiddleRatio = useM,
+                faceLowerRatio = useL
             )
             _pipelineSummary.value = result
             withContext(Dispatchers.IO) {
@@ -498,9 +627,12 @@ class SutraViewModel(application: Application) : AndroidViewModel(application) {
             }
             cachedPalmBitmap = bmp
             _palmEdgeBitmap.value = edge
-            primaryProfile.value?.let { runAllEngines(it) }
+            primaryProfile.value?.let {
+                saveCurrentBiometricsInto(it.id)
+                runAllEngines(it)
+            }
             _feedbackBanner.value = if (bmp != null) {
-                "Palm ridge map extracted offline."
+                "Palm ridge map saved for ${primaryProfile.value?.fullName ?: "active profile"}."
             } else {
                 "Could not decode palm image."
             }
@@ -516,15 +648,21 @@ class SutraViewModel(application: Application) : AndroidViewModel(application) {
                 PalmAndFaceVisionEngine.generateEdgeOverlayBitmap(bitmap)
             }
             _palmEdgeBitmap.value = edge
-            primaryProfile.value?.let { runAllEngines(it) }
-            _feedbackBanner.value = "Captured palm frame processed offline."
+            primaryProfile.value?.let {
+                saveCurrentBiometricsInto(it.id)
+                runAllEngines(it)
+            }
+            _feedbackBanner.value = "Captured palm saved for ${primaryProfile.value?.fullName ?: "active profile"}."
         }
     }
 
     fun updatePalmRatios(widthRatio: Float, fingerRatio: Float) {
         _palmWidthRatio.value = widthRatio.coerceIn(0.62f, 0.98f)
         _palmFingerRatio.value = fingerRatio.coerceIn(0.62f, 0.96f)
-        primaryProfile.value?.let { runAllEngines(it) }
+        primaryProfile.value?.let {
+            saveCurrentBiometricsInto(it.id)
+            runAllEngines(it)
+        }
     }
 
     fun updateFacePhoto(uri: Uri) {
@@ -535,9 +673,12 @@ class SutraViewModel(application: Application) : AndroidViewModel(application) {
                 PalmAndFaceVisionEngine.loadScaledBitmap(getApplication(), uri)
             }
             cachedFaceBitmap = bmp
-            primaryProfile.value?.let { runAllEngines(it) }
+            primaryProfile.value?.let {
+                saveCurrentBiometricsInto(it.id)
+                runAllEngines(it)
+            }
             _feedbackBanner.value = if (bmp != null) {
-                "Facial thirds & bilateral symmetry measured offline."
+                "Face harmony saved for ${primaryProfile.value?.fullName ?: "active profile"}."
             } else {
                 "Could not decode face image."
             }
@@ -549,8 +690,11 @@ class SutraViewModel(application: Application) : AndroidViewModel(application) {
             _faceUri.value = null
             _faceCapturedBitmap.value = bitmap
             cachedFaceBitmap = bitmap
-            primaryProfile.value?.let { runAllEngines(it) }
-            _feedbackBanner.value = "Captured face mapped to 478 MediaPipe landmarks offline."
+            primaryProfile.value?.let {
+                saveCurrentBiometricsInto(it.id)
+                runAllEngines(it)
+            }
+            _feedbackBanner.value = "Captured face mapped to Mukha Samudrika points offline."
         }
     }
 
@@ -558,7 +702,10 @@ class SutraViewModel(application: Application) : AndroidViewModel(application) {
         _faceUpperRatio.value = upper.coerceIn(0.2f, 0.5f)
         _faceMiddleRatio.value = middle.coerceIn(0.2f, 0.5f)
         _faceLowerRatio.value = lower.coerceIn(0.2f, 0.5f)
-        primaryProfile.value?.let { runAllEngines(it) }
+        primaryProfile.value?.let {
+            saveCurrentBiometricsInto(it.id)
+            runAllEngines(it)
+        }
     }
 
     fun submitQuery(
@@ -592,39 +739,135 @@ class SutraViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
 
-            // Also execute MCP JSON-RPC trace for LibreJyotish tool auditing
-            val mcpRecord = McpToolRegistry.invokeLocal(localAnswer.toolName, _pipelineSummary.value)
+            // Also execute MCP JSON-RPC trace for LibreJyotish tool auditing (with active profile!)
+            val mcpRecord = McpToolRegistry.invokeLocal(
+                toolName = localAnswer.toolName,
+                summary = _pipelineSummary.value,
+                profile = primaryProfile.value
+            )
             _lastMcpCall.value = mcpRecord
 
-            // If user explicitly enabled their local-LAN Ollama host, enhance synthesis locally
+            // If user explicitly enabled their local-LAN Ollama host, send strict grounded JSON + sensitivity + RAG bundle
             val bridge = _bridgeConfig.value
-            val ollamaReply = if (bridge.bridgeEnabled && _pipelineSummary.value != null) {
-                val contextPrompt = buildString {
-                    appendLine("Question: $text")
-                    appendLine("MCP Tool Result (${localAnswer.toolName}): ${mcpRecord.responseJson.take(1200)}")
-                    appendLine("Retrieved Rules:")
-                    localAnswer.citations.take(4).forEach { c ->
-                        appendLine("- [${c.folderPath}] ${c.sourceTitle}: ${c.snippet}")
-                    }
-                }
+            val activeSum = _pipelineSummary.value
+            val ollamaReply = if (bridge.bridgeEnabled && activeSum != null) {
+                val bundle = com.nitinjugal.sutraveda.engine.BirthTimeSensitivityEngine.buildGroundedLlmBundle(
+                    profile = primaryProfile.value,
+                    report = activeSum.jyotish,
+                    citations = localAnswer.citations,
+                    question = text,
+                    mcpToolName = localAnswer.toolName,
+                    mcpResponseJson = mcpRecord.responseJson
+                )
                 LocalLanBridgeClient.generateOllamaSynthesis(
                     config = bridge,
-                    systemPrompt = "You are SutraVeda, an offline Vedic synthesis guide grounded strictly in the provided OpenJyotish/Anka/Samudrika JSON and classical rules. Answer concisely in plain text.",
-                    userPrompt = contextPrompt
+                    systemPrompt = com.nitinjugal.sutraveda.engine.BirthTimeSensitivityEngine.STRICT_GROUNDED_SYSTEM_PROMPT,
+                    userPrompt = bundle.toString()
                 )
             } else null
 
-            val finalText = ollamaReply ?: localAnswer.text
-            val finalSpoken = ollamaReply ?: localSpoken
+            val activeLang = com.nitinjugal.sutraveda.engine.OracleLanguage.fromId(voiceSettings.value.oracleLanguageId)
+            val activeSummarySnapshot = _pipelineSummary.value
+            val localizedPair = if (activeLang != com.nitinjugal.sutraveda.engine.OracleLanguage.ENGLISH && activeSummarySnapshot != null) {
+                withContext(Dispatchers.Default) {
+                    com.nitinjugal.sutraveda.engine.OracleLanguageEngine.buildLocalizedReply(
+                        lang = activeLang,
+                        question = text,
+                        profile = primaryProfile.value,
+                        summary = activeSummarySnapshot
+                    )
+                }
+            } else null
+
+            // Rich, warm, question-specific Acharya reading (never hijacks Palmistry, Face, Numerology, Nadi, Circle, Gochar, SAV, Dasha, or Audit)
+            val acharyaPair = if (ollamaReply == null && localizedPair == null && activeSummarySnapshot != null &&
+                com.nitinjugal.sutraveda.engine.HumanizedAcharyaSynthesizer.shouldHandle(
+                    question = text,
+                    hasFocusedMember = _focusedMemberId.value != null,
+                    baseToolName = localAnswer.toolName
+                )
+            ) {
+                withContext(Dispatchers.Default) {
+                    com.nitinjugal.sutraveda.engine.HumanizedAcharyaSynthesizer.synthesize(
+                        question = text,
+                        profile = primaryProfile.value,
+                        summary = activeSummarySnapshot,
+                        citations = localAnswer.citations,
+                        baseToolName = localAnswer.toolName
+                    )
+                }
+            } else null
+
+            // Context-matched Mahabharata / Ramayana opening & closing shlokas (rotating & non-repetitive)
+            val detectedTopic = com.nitinjugal.sutraveda.engine.OracleLanguageEngine.detectTopic(text)
+            val mahaPlanet = activeSummarySnapshot?.jyotish?.currentMahadasha.orEmpty()
+            val (openingShloka, closingShloka) = com.nitinjugal.sutraveda.engine.ItihasaShlokaEngine.selectOpeningAndClosing(
+                topic = detectedTopic,
+                mahadashaPlanet = mahaPlanet
+            )
+
+            val showVerses = voiceSettings.value.showShlokaVerses
+            val preferHindiShloka = voiceSettings.value.showHindiShlokaMeaning
+            val skipVerseTts = voiceSettings.value.skipShlokaTts
+            val openingMeaning = com.nitinjugal.sutraveda.engine.ItihasaShlokaEngine.meaningFor(openingShloka, preferHindiShloka)
+            val closingMeaning = com.nitinjugal.sutraveda.engine.ItihasaShlokaEngine.meaningFor(closingShloka, preferHindiShloka)
+
+            val rawCoreText = ollamaReply ?: localizedPair?.first ?: acharyaPair?.displayText ?: localAnswer.text
+            val coreText = if (voiceSettings.value.simpleLearningMode && activeLang == com.nitinjugal.sutraveda.engine.OracleLanguage.ENGLISH) {
+                com.nitinjugal.sutraveda.engine.AstroPlainGlossary.annotateFirstOccurrence(rawCoreText)
+            } else {
+                rawCoreText
+            }
+            val coreSpoken = ollamaReply ?: localizedPair?.second ?: acharyaPair?.spokenText ?: localSpoken
+            val finalText = if (showVerses) {
+                buildString {
+                    appendLine("🕉 ${openingShloka.sourceTitle}")
+                    appendLine(openingShloka.devanagari)
+                    if (activeLang != com.nitinjugal.sutraveda.engine.OracleLanguage.ENGLISH && !preferHindiShloka) {
+                        appendLine(openingShloka.transliteration)
+                    }
+                    appendLine("\"$openingMeaning\"")
+                    appendLine()
+                    append(coreText)
+                    appendLine()
+                    appendLine()
+                    appendLine("🙏 ${closingShloka.sourceTitle}")
+                    appendLine(closingShloka.devanagari)
+                    if (activeLang != com.nitinjugal.sutraveda.engine.OracleLanguage.ENGLISH && !preferHindiShloka) {
+                        appendLine(closingShloka.transliteration)
+                    }
+                    append("\"$closingMeaning\"")
+                }
+            } else {
+                coreText
+            }
+            val finalSpoken = if (showVerses && !skipVerseTts) {
+                when {
+                    activeLang == com.nitinjugal.sutraveda.engine.OracleLanguage.ENGLISH ->
+                        "${openingShloka.devanagari}\n\n$openingMeaning\n\n$coreSpoken\n\n${closingShloka.devanagari}\n\n$closingMeaning"
+                    preferHindiShloka || activeLang == com.nitinjugal.sutraveda.engine.OracleLanguage.HINDI ->
+                        "${openingShloka.devanagari}\n\n$openingMeaning\n\n$coreSpoken\n\n${closingShloka.devanagari}\n\n$closingMeaning"
+                    else ->
+                        "${openingShloka.devanagari}\n\n$coreSpoken\n\n${closingShloka.devanagari}"
+                }
+            } else {
+                coreSpoken
+            }
             val citationsJson = serializeCitations(localAnswer.citations)
             repository.saveMessage(
                 ChatMessageEntity(
                     isUser = false,
                     text = finalText,
                     spokenText = finalSpoken,
-                    modeLabel = if (ollamaReply != null) "Ollama Local" else "Local RAG",
+                    modeLabel = when {
+                        ollamaReply != null -> "Open-Source LLM Acharya"
+                        localizedPair != null -> activeLang.shortChip
+                        else -> "Vedic Acharya Wisdom"
+                    },
                     citationsJson = citationsJson,
-                    activeToolName = localAnswer.toolName
+                    activeToolName = com.nitinjugal.sutraveda.engine.ItihasaShlokaEngine.friendlyJyotishaLabel(
+                        acharyaPair?.toolName ?: localAnswer.toolName
+                    )
                 )
             )
 
@@ -680,7 +923,13 @@ class SutraViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun importKnowledgeUri(uri: Uri, domain: String, displayName: String) {
+    fun importKnowledgeUri(
+        uri: Uri,
+        domain: String,
+        displayName: String,
+        ayanamsha: String = "Lahiri / Chitrapaksha",
+        chartSystem: String = "Sidereal Whole-Sign"
+    ) {
         viewModelScope.launch {
             val raw = withContext(Dispatchers.IO) {
                 runCatching {
@@ -695,15 +944,21 @@ class SutraViewModel(application: Application) : AndroidViewModel(application) {
             }
             val ollamaVec = if (_bridgeConfig.value.bridgeEnabled) {
                 LocalLanBridgeClient.fetchOllamaEmbedding(_bridgeConfig.value, raw.take(800))
-                    ?.joinToString(prefix = "[", postfix = "]") { String.format("%.4f", it) }
+                    ?.joinToString(prefix = "[", postfix = "]") { String.format(java.util.Locale.US, "%.4f", it) }
             } else null
+            val datasetLabel = if (displayName.endsWith(".jsonl", true) || displayName.endsWith(".json", true)) {
+                "Imported QA Dataset"
+            } else "User Import"
             val count = repository.indexDocument(
                 domain = domain,
                 title = displayName.substringBeforeLast('.').ifBlank { "Imported Text" },
                 content = raw,
-                externalEmbeddingJson = ollamaVec
+                externalEmbeddingJson = ollamaVec,
+                ayanamsha = ayanamsha,
+                chartSystem = chartSystem,
+                sourceDataset = datasetLabel
             )
-            _feedbackBanner.value = "Indexed $count offline chunks into $domain (${if (ollamaVec != null) "Ollama embed" else "local vector"})."
+            _feedbackBanner.value = "Indexed $count offline chunks into $domain [$ayanamsha] (${if (ollamaVec != null) "Ollama embed" else "local vector"})."
         }
     }
 
@@ -759,6 +1014,11 @@ class SutraViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { prefsStore.updatePitch(pitch) }
     }
 
+    fun updateSanskritVoiceMode(mode: String) {
+        voiceManager.applySanskritVoiceMode(mode)
+        viewModelScope.launch { prefsStore.updateSanskritVoiceMode(mode) }
+    }
+
     fun updateWaveStyle(styleId: String) {
         viewModelScope.launch { prefsStore.updateWaveStyle(styleId) }
     }
@@ -767,6 +1027,60 @@ class SutraViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             prefsStore.updateDarkTheme(!voiceSettings.value.darkTheme)
         }
+    }
+
+    fun toggleSimpleLearningMode() {
+        viewModelScope.launch {
+            prefsStore.updateSimpleLearningMode(!voiceSettings.value.simpleLearningMode)
+        }
+    }
+
+    fun updateOracleLanguage(languageId: String) {
+        val lang = com.nitinjugal.sutraveda.engine.OracleLanguage.fromId(languageId)
+        voiceManager.applyLanguage(lang.bcp47Tag, lang.englishName)
+        viewModelScope.launch {
+            prefsStore.updateOracleLanguage(lang.id)
+        }
+        _feedbackBanner.value = "Language set to ${lang.nativeName} (100% offline)."
+    }
+
+    fun toggleTranslateAppUi() {
+        val next = !voiceSettings.value.translateAppUi
+        viewModelScope.launch {
+            prefsStore.updateTranslateAppUi(next)
+        }
+        val activeLang = com.nitinjugal.sutraveda.engine.OracleLanguage.fromId(voiceSettings.value.oracleLanguageId)
+        _feedbackBanner.value = if (next && activeLang != com.nitinjugal.sutraveda.engine.OracleLanguage.ENGLISH) {
+            "App menus & feature names switched to ${activeLang.nativeName}."
+        } else if (next) {
+            "UI translation enabled — choose Hindi, Odia, Sambalpuri, Bengali, or Kannada to switch menus."
+        } else {
+            "App menus kept in English (Oracle stays in ${activeLang.nativeName})."
+        }
+    }
+
+    fun toggleSkipShlokaTts() {
+        val next = !voiceSettings.value.skipShlokaTts
+        viewModelScope.launch { prefsStore.updateSkipShlokaTts(next) }
+        _feedbackBanner.value = if (next) "Voice (TTS) will skip Gītā/Itihāsa verses." else "Voice (TTS) will read shloka meanings aloud."
+    }
+
+    fun toggleShowShlokaVerses() {
+        val next = !voiceSettings.value.showShlokaVerses
+        viewModelScope.launch { prefsStore.updateShowShlokaVerses(next) }
+        _feedbackBanner.value = if (next) "Gītā & Itihāsa shloka verses shown across the app." else "Gītā & Itihāsa shloka banners hidden."
+    }
+
+    fun toggleShowHindiShlokaMeaning() {
+        val next = !voiceSettings.value.showHindiShlokaMeaning
+        viewModelScope.launch { prefsStore.updateShowHindiShlokaMeaning(next) }
+        _feedbackBanner.value = if (next) "Shloka meanings switched to Hindi (हिन्दी)." else "Shloka meanings switched to English."
+    }
+
+    fun toggleKeepScreenOn() {
+        val next = !voiceSettings.value.keepScreenOn
+        viewModelScope.launch { prefsStore.updateKeepScreenOn(next) }
+        _feedbackBanner.value = if (next) "Screen will stay awake while using SutraVeda." else "Screen follows device sleep timer."
     }
 
     fun dismissBanner() {
@@ -817,7 +1131,7 @@ class SutraViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         super.onCleared()
-        localServer.stop()
+        localServer.shutdown()
         voiceManager.release()
     }
 
@@ -832,6 +1146,10 @@ class SutraViewModel(application: Application) : AndroidViewModel(application) {
                     put("tags", c.tags)
                     put("snippet", c.snippet)
                     put("score", c.score.toDouble())
+                    put("folder_path", c.folderPath)
+                    put("ayanamsha", c.ayanamsha)
+                    put("chart_system", c.chartSystem)
+                    put("source_dataset", c.sourceDataset)
                 })
             }
             return arr.toString()
@@ -848,7 +1166,11 @@ class SutraViewModel(application: Application) : AndroidViewModel(application) {
                         sourceTitle = o.optString("title"),
                         tags = o.optString("tags"),
                         snippet = o.optString("snippet"),
-                        score = o.optDouble("score", 0.0).toFloat()
+                        score = o.optDouble("score", 0.0).toFloat(),
+                        folderPath = o.optString("folder_path", "/kb/"),
+                        ayanamsha = o.optString("ayanamsha", "Lahiri / Chitrapaksha"),
+                        chartSystem = o.optString("chart_system", "Sidereal Whole-Sign"),
+                        sourceDataset = o.optString("source_dataset", "BPHS / SutraVeda")
                     )
                 }
             }.getOrDefault(emptyList())

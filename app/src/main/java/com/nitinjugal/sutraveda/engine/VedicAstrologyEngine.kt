@@ -110,6 +110,36 @@ object VedicAstrologyEngine {
         "Ketu" to setOf(7)
     )
 
+    data class FastSensitivityCusps(
+        val d1Sign: String,
+        val d9Lagna: String,
+        val d10Lagna: String,
+        val d60Lagna: String,
+        val moonNakPada: String
+    )
+
+    /**
+     * Ultra-fast astronomical cusp evaluator (D1/D9/D10/D60 Lagna + Moon Nakshatra/Pada)
+     * skipping Dasha/Ashtakavarga/JSON computation so ±60m sensitivity sweeps finish in ~1–3 ms.
+     */
+    fun computeFastSensitivityCusps(profile: BirthProfile): FastSensitivityCusps {
+        val utcHour = profile.hour + profile.minute / 60.0 - profile.timezoneOffsetHours
+        val jd = julianDay(profile.year, profile.month, profile.day, utcHour)
+        val ayanamsa = lahiriAyanamsa(jd)
+        val lagnaSid = normalizeDeg(computeAscendant(jd, profile.latitude, profile.longitude) - ayanamsa)
+        val lagnaSignIdx = floor(lagnaSid / 30.0).toInt() % 12
+        val lagnaDegInSign = lagnaSid % 30.0
+        val moonSid = computeSiderealLongitudes(jd, ayanamsa)["Moon"] ?: 0.0
+        val (moonNak, moonPada, _) = nakshatraInfo(moonSid)
+        return FastSensitivityCusps(
+            d1Sign = SIGNS[lagnaSignIdx],
+            d9Lagna = SIGNS[VedicExtendedEngine.computeVargaSign(lagnaSignIdx, lagnaDegInSign, 9)],
+            d10Lagna = SIGNS[VedicExtendedEngine.computeVargaSign(lagnaSignIdx, lagnaDegInSign, 10)],
+            d60Lagna = SIGNS[VedicExtendedEngine.computeVargaSign(lagnaSignIdx, lagnaDegInSign, 60)],
+            moonNakPada = "$moonNak P$moonPada"
+        )
+    }
+
     fun analyze(profile: BirthProfile): JyotishReport {
         val startNs = System.nanoTime()
 
@@ -776,10 +806,10 @@ object VedicAstrologyEngine {
         val root = JSONObject()
         root.put("engine", "OpenJyotish-Compatible Local Ephemeris")
         root.put("cli_reference", "openjyotish analyze \"${profile.openJyotishCliString()}\"")
-        root.put("ayanamsa_lahiri", String.format("%.4f", report.ayanamsaDeg))
+        root.put("ayanamsa_lahiri", String.format(java.util.Locale.US, "%.4f", report.ayanamsaDeg))
         root.put("lagna", JSONObject().apply {
             put("rashi", report.lagnaSignName)
-            put("degree", String.format("%.2f", report.lagnaDegree))
+            put("degree", String.format(java.util.Locale.US, "%.2f", report.lagnaDegree))
             put("nakshatra", report.lagnaNakshatra)
             put("pada", report.lagnaPada)
         })
@@ -795,7 +825,7 @@ object VedicAstrologyEngine {
             planetsArr.put(JSONObject().apply {
                 put("planet", p.name)
                 put("rashi", p.signName)
-                put("deg", String.format("%.2f", p.degreeInSign))
+                put("deg", String.format(java.util.Locale.US, "%.2f", p.degreeInSign))
                 put("house", p.house)
                 put("d9_navamsa", p.navamsaSignName)
                 put("nakshatra", "${p.nakshatra}-${p.pada}")

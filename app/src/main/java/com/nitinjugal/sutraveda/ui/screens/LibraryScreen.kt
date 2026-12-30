@@ -23,14 +23,19 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,16 +49,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nitinjugal.sutraveda.R
 import com.nitinjugal.sutraveda.data.KnowledgeChunkEntity
+import com.nitinjugal.sutraveda.engine.ItihasaShlokaEngine
 import com.nitinjugal.sutraveda.model.DomainType
 import com.nitinjugal.sutraveda.model.RagCitation
 
@@ -62,16 +72,25 @@ fun LibraryScreen(
     chunks: List<KnowledgeChunkEntity>,
     searchResults: List<RagCitation>,
     routedQueries: List<com.nitinjugal.sutraveda.model.RoutedQueryItem> = emptyList(),
+    mahadashaPlanet: String = "",
+    freshShloka: ItihasaShlokaEngine.ShlokaEntry? = null,
+    isFetchingShloka: Boolean = false,
+    onFetchFreshShloka: () -> Unit = {},
     onSearch: (String, String?) -> Unit,
-    onImportBook: (Uri, String, String) -> Unit,
+    onImportBook: (Uri, String, String, String, String) -> Unit,
     onDeleteChunk: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val strings = com.nitinjugal.sutraveda.engine.LocalAppStrings.current
     var query by remember { mutableStateOf("") }
     var domainFilter by remember { mutableStateOf<String?>(null) }
+    var epicFilter by rememberSaveable { mutableStateOf("All") }
+    var showShlokaReader by rememberSaveable { mutableStateOf(true) }
     var showImportDialog by remember { mutableStateOf(false) }
     var importDomain by remember { mutableStateOf(DomainType.JYOTISH.id) }
+    var importAyanamsha by remember { mutableStateOf("Lahiri / Chitrapaksha") }
+    var importChartSystem by remember { mutableStateOf("Sidereal Whole-Sign") }
 
     // Zero-permission Storage Access Framework file picker for local .txt / .md Shastra books
     val docPicker = rememberLauncherForActivityResult(
@@ -85,7 +104,7 @@ fun LibraryScreen(
                     displayName = cursor.getString(idx) ?: displayName
                 }
             }
-            onImportBook(uri, importDomain, displayName)
+            onImportBook(uri, importDomain, displayName, importAyanamsha, importChartSystem)
         }
     }
 
@@ -107,12 +126,12 @@ fun LibraryScreen(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Local RAG Library",
+                    text = strings.libraryTitle,
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "${chunks.size} indexed Shastra chunks • TF-IDF cosine engine",
+                    text = "${chunks.size} ${strings.librarySubtitleSuffix}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -127,7 +146,7 @@ fun LibraryScreen(
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(Modifier.width(4.dp))
-                Text("Import .txt")
+                Text(strings.importBtn)
             }
         }
 
@@ -145,7 +164,7 @@ fun LibraryScreen(
                     query = it
                     if (it.length >= 2) onSearch(it, domainFilter)
                 },
-                placeholder = { Text("Test RAG query (e.g. Saturn Mahadasha)...") },
+                placeholder = { Text(strings.searchPlaceholder) },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
@@ -158,7 +177,7 @@ fun LibraryScreen(
                 enabled = query.isNotBlank(),
                 modifier = Modifier.testTag("library_search_button")
             ) {
-                Text("Query")
+                Text(strings.searchBtn)
             }
         }
 
@@ -176,18 +195,24 @@ fun LibraryScreen(
                     domainFilter = null
                     if (query.isNotBlank()) onSearch(query, null)
                 },
-                label = { Text("All (${chunks.size})") },
+                label = { Text("${strings.allLabel} (${chunks.size})") },
                 modifier = Modifier.testTag("kb_filter_all")
             )
             DomainType.entries.forEach { d ->
                 val count = chunks.count { it.domain == d.id }
+                val dLabel = when (d) {
+                    DomainType.JYOTISH -> strings.domainJyotish
+                    DomainType.NUMEROLOGY -> strings.domainAnka
+                    DomainType.PALMISTRY -> strings.domainPalm
+                    DomainType.FACE_READING -> strings.domainFace
+                }
                 FilterChip(
                     selected = domainFilter == d.id,
                     onClick = {
                         domainFilter = d.id
                         if (query.isNotBlank()) onSearch(query, d.id)
                     },
-                    label = { Text("${d.shortLabel} ($count)") },
+                    label = { Text("$dLabel ($count)") },
                     modifier = Modifier.testTag("kb_filter_${d.id}")
                 )
             }
@@ -198,10 +223,205 @@ fun LibraryScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            item(key = "library_itihasa_banner") {
+                ItihasaShlokaBanner(
+                    topic = domainFilter ?: "dharma",
+                    mahadashaPlanet = mahadashaPlanet,
+                    contextNote = "Mahābhārata & Vālmīki Rāmāyaṇa • Tap refresh for a new verse"
+                )
+            }
+            item(key = "library_itihasa_reader") {
+                val epics = listOf("All", "Mahabharata", "Ramayana", "Vedic Mangala")
+                val shownShlokas = remember(epicFilter) {
+                    if (epicFilter == "All") ItihasaShlokaEngine.ALL_SHLOKAS
+                    else ItihasaShlokaEngine.ALL_SHLOKAS.filter { it.epic == epicFilter }
+                }
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
+                        .testTag("itihasa_reader_card")
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Column {
+                                    Text(
+                                        text = strings.shlokaReaderTitle,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = "${ItihasaShlokaEngine.ALL_SHLOKAS.size} ${strings.shlokaReaderSubtitle}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = { showShlokaReader = !showShlokaReader },
+                                modifier = Modifier.testTag("toggle_shloka_reader")
+                            ) {
+                                Icon(
+                                    imageVector = if (showShlokaReader) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                    contentDescription = if (showShlokaReader) "Collapse shloka reader" else "Expand shloka reader"
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Button(
+                                onClick = onFetchFreshShloka,
+                                enabled = !isFetchingShloka,
+                                modifier = Modifier.testTag("fetch_fresh_gita_button")
+                            ) {
+                                if (isFetchingShloka) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Filled.Refresh,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (isFetchingShloka) strings.fetchingLabel else strings.fetchFreshGitaBtn)
+                            }
+                        }
+
+                        if (freshShloka != null) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+                                    .testTag("fresh_shloka_card")
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = freshShloka.sourceTitle,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = freshShloka.devanagari,
+                                        style = MaterialTheme.typography.titleSmall.copy(lineHeight = 22.sp),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    if (freshShloka.transliteration.isNotBlank()) {
+                                        Text(
+                                            text = freshShloka.transliteration,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontStyle = FontStyle.Italic,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Text(
+                                        text = freshShloka.meaning,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "✨ ${freshShloka.lifeLesson}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                }
+                            }
+                        }
+
+                        if (showShlokaReader) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                epics.forEach { epic ->
+                                    val label = when (epic) {
+                                        "All" -> strings.allLabel
+                                        "Mahabharata" -> strings.epicMahabharata
+                                        "Ramayana" -> strings.epicRamayana
+                                        else -> strings.epicVedic
+                                    }
+                                    FilterChip(
+                                        selected = epicFilter == epic,
+                                        onClick = { epicFilter = epic },
+                                        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                                        modifier = Modifier.testTag("epic_filter_${epic.lowercase().replace(" ", "_")}")
+                                    )
+                                }
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                shownShlokas.forEach { s ->
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(11.dp),
+                                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            Text(
+                                                text = s.sourceTitle,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.secondary
+                                            )
+                                            Text(
+                                                text = s.devanagari,
+                                                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp),
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = ItihasaShlokaEngine.meaningFor(s, com.nitinjugal.sutraveda.engine.LocalShowHindiShlokaMeaning.current),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                text = "✨ ${s.lifeLesson}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             if (query.isNotBlank() && searchResults.isNotEmpty()) {
                 item {
                     Text(
-                        text = "Top Retrieved Matches",
+                        text = strings.matchingPassages,
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.secondary
                     )
@@ -240,6 +460,13 @@ fun LibraryScreen(
                                 )
                             }
                             Text(hit.snippet, style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                text = "${hit.ayanamsha} • ${hit.chartSystem} • ${hit.sourceDataset}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.85f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
@@ -256,14 +483,14 @@ fun LibraryScreen(
                             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
                     ) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Deterministic Query Router (Top-3/Domain)", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                            Text(strings.activeTopics, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                             routedQueries.forEach { rq ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        text = "${rq.domain}: \"${rq.query}\"",
+                                        text = "${ItihasaShlokaEngine.friendlyJyotishaLabel(rq.domain)}: \"${rq.query}\"",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -279,7 +506,7 @@ fun LibraryScreen(
 
             item {
                 Text(
-                    text = "Indexed Corpus",
+                    text = strings.sacredRulebooks,
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onBackground
                 )
@@ -304,7 +531,7 @@ fun LibraryScreen(
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.MenuBook,
+                                    imageVector = Icons.AutoMirrored.Filled.MenuBook,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(16.dp)
@@ -349,7 +576,14 @@ fun LibraryScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "${chunk.folderPath} • tags: ${chunk.tags}",
+                            text = "${chunk.ayanamsha} • ${chunk.chartSystem}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.88f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${chunk.sourceDataset} • ${chunk.tags}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
                             maxLines = 1,
@@ -364,20 +598,51 @@ fun LibraryScreen(
     if (showImportDialog) {
         AlertDialog(
             onDismissRequest = { showImportDialog = false },
-            title = { Text("Import Local Rulebook") },
+            title = { Text(strings.importDialogTitle) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Select a domain tag for your .txt or .md Shastra file (indexed fully offline in Room):",
-                        style = MaterialTheme.typography.bodyMedium
+                        text = "Add .txt, .md, or classical QA collections. Tag tradition details so Sidereal and Tropical rules never mix:",
+                        style = MaterialTheme.typography.bodySmall
                     )
-                    DomainType.entries.forEach { d ->
-                        FilterChip(
-                            selected = importDomain == d.id,
-                            onClick = { importDomain = d.id },
-                            label = { Text("${d.label} (${d.id})") },
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                    Text("Domain", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        DomainType.entries.forEach { d ->
+                            FilterChip(
+                                selected = importDomain == d.id,
+                                onClick = { importDomain = d.id },
+                                label = { Text(d.shortLabel, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+                    Text("Ayanamsha Tag", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("Lahiri / Chitrapaksha", "KP / Krishnamurti", "Raman", "Tropical Reference").forEach { ay ->
+                            FilterChip(
+                                selected = importAyanamsha == ay,
+                                onClick = { importAyanamsha = ay },
+                                label = { Text(ay.substringBefore(" /"), style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+                    Text("Chart System Tag", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("Sidereal Whole-Sign", "KP Placidus", "Sripati Bhava", "Tropical").forEach { cs ->
+                            FilterChip(
+                                selected = importChartSystem == cs,
+                                onClick = { importChartSystem = cs },
+                                label = { Text(cs, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
                     }
                 }
             },
@@ -385,15 +650,15 @@ fun LibraryScreen(
                 Button(
                     onClick = {
                         showImportDialog = false
-                        docPicker.launch(arrayOf("text/plain", "text/markdown", "text/*"))
+                        docPicker.launch(arrayOf("text/plain", "text/markdown", "application/json", "text/*"))
                     }
                 ) {
-                    Text("Choose File")
+                    Text(strings.chooseFileBtn)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showImportDialog = false }) {
-                    Text("Cancel")
+                    Text(strings.cancelBtn)
                 }
             }
         )

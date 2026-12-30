@@ -87,7 +87,7 @@ object DashaCalendarExporter {
                         endDateStr = maha.endDateStr,
                         durationLabel = DashaLifeEventsEngine.formatDurationYears(maha.durationYears),
                         prediction = maha.prediction.ifBlank {
-                            "Major planetary chapter led by ${maha.lord} (${String.format("%.1f", maha.durationYears)} years)."
+                            "Major planetary chapter led by ${maha.lord} (${String.format(java.util.Locale.US, "%.1f", maha.durationYears)} years)."
                         },
                         isMajorShift = true
                     )
@@ -120,7 +120,7 @@ object DashaCalendarExporter {
                             endEpochMs = endMs,
                             startDateStr = antar.startDateStr,
                             endDateStr = antar.endDateStr,
-                            durationLabel = "${String.format("%.1f", antar.durationMonths)} mo",
+                            durationLabel = "${String.format(java.util.Locale.US, "%.1f", antar.durationMonths)} mo",
                             prediction = summaryText,
                             isMajorShift = true
                         )

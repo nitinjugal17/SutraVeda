@@ -190,7 +190,7 @@ fun DivisionalChartVisualizerCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "Lagna: ${activeChart.lagnaSignName} • 1/${activeChart.divisor} Rashi • Ayanamsa ${String.format("%.2f", report.ayanamsaDeg)}°" +
+                        text = "Lagna: ${activeChart.lagnaSignName} • 1/${activeChart.divisor} Rashi • Ayanamsa ${String.format(java.util.Locale.US, "%.2f", report.ayanamsaDeg)}°" +
                             if (vargottamaCount > 0) " • $vargottamaCount Vargottama" else "",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.secondary
@@ -574,7 +574,7 @@ fun DivisionalChartVisualizerCard(
                                         MiniTagBadge("Combust", MaterialTheme.colorScheme.tertiary)
                                     }
                                 }
-                                val sunGap = detail.sunDistanceDeg?.let { " • Sun Δ${String.format("%.1f", it)}°" }.orEmpty()
+                                val sunGap = detail.sunDistanceDeg?.let { " • Sun Δ${String.format(java.util.Locale.US, "%.1f", it)}°" }.orEmpty()
                                 Text(
                                     text = if (activeChart.code == "D1") {
                                         "${detail.natal?.nakshatra.orEmpty()} P${detail.natal?.pada ?: 1} • ${detail.dignity}${if (detail.isCombust) sunGap else ""}"

@@ -480,7 +480,7 @@ private fun HouseDetailCard(
                                         }
                                         if (r.isVargottama) HousePill("Vargottama", MaterialTheme.colorScheme.secondary)
                                         if (r.isCombust) {
-                                            val gap = r.sunDistanceDeg?.let { " Δ${String.format("%.1f", it)}°" }.orEmpty()
+                                            val gap = r.sunDistanceDeg?.let { " Δ${String.format(java.util.Locale.US, "%.1f", it)}°" }.orEmpty()
                                             HousePill("Combust$gap", MaterialTheme.colorScheme.tertiary)
                                         }
                                         if (r.ruledHousesInVarga.isNotEmpty()) {

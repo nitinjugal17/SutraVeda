@@ -237,7 +237,7 @@ fun AnkaPlainEnglishGuideCard(
                             }
                         }
                         Text(
-                            text = "Each letter uses the classic Chaldean vibration table (no digit 9 assigned to letters). Total = ${report.chaldeanTotal}, reduced to ${report.chaldeanSingle}.",
+                            text = "Each letter carries a classic Anka sound vibration (1–8). Total = ${report.chaldeanTotal}, reduced to ${report.chaldeanSingle}.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -686,7 +686,7 @@ fun FacePlainEnglishGuideCard(
             ) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "What Symmetry (${String.format("%.1f", report.symmetryScore)}%) & Harmony (${String.format("%.1f", report.goldenRatioHarmony)}%) Mean",
+                        text = "What Symmetry (${String.format(java.util.Locale.US, "%.1f", report.symmetryScore)}%) & Harmony (${String.format(java.util.Locale.US, "%.1f", report.goldenRatioHarmony)}%) Mean",
                         style = MaterialTheme.typography.labelLarge
                     )
                     Text(

@@ -227,7 +227,7 @@ fun CityMapPickerDialog(
                             Icon(Icons.Filled.MyLocation, contentDescription = null, modifier = Modifier.size(12.dp), tint = MaterialTheme.colorScheme.secondary)
                             Spacer(Modifier.width(4.dp))
                             Text(
-                                text = "$selectedName • ${String.format("%.4f", pinLat)}, ${String.format("%.4f", pinLon)} • UTC${if (pinTz >= 0) "+" else ""}$pinTz",
+                                text = "$selectedName • ${String.format(java.util.Locale.US, "%.4f", pinLat)}, ${String.format(java.util.Locale.US, "%.4f", pinLon)} • UTC${if (pinTz >= 0) "+" else ""}$pinTz",
                                 style = MaterialTheme.typography.labelSmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -312,7 +312,7 @@ fun CityMapPickerDialog(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "${String.format("%.4f", city.latitude)}°, ${String.format("%.4f", city.longitude)}°",
+                                        text = "${String.format(java.util.Locale.US, "%.4f", city.latitude)}°, ${String.format(java.util.Locale.US, "%.4f", city.longitude)}°",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -383,7 +383,7 @@ private fun OfflineCoordinateGrid(
             drawLine(gridColor.copy(alpha = 0.65f), Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), strokeWidth = 2f)
         }
         Text(
-            text = "Offline Map Grid • Z$zoom (${String.format("%.2f", lat)}°, ${String.format("%.2f", lon)}°)",
+            text = "Offline Map Grid • Z$zoom (${String.format(java.util.Locale.US, "%.2f", lat)}°, ${String.format(java.util.Locale.US, "%.2f", lon)}°)",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier

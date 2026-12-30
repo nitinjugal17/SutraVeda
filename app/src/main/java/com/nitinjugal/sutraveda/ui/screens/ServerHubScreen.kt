@@ -4,7 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -27,17 +27,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoGraph
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -225,7 +225,7 @@ fun ServerHubScreen(
                             IconButton(
                                 onClick = {
                                     runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(serverState.displayUrl)))
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, serverState.displayUrl.toUri()))
                                     }
                                 },
                                 enabled = serverState.isRunning,
@@ -398,7 +398,7 @@ fun ServerHubScreen(
                     ) {
                         ModuleShortcutChip("Oracle Chat", Icons.Filled.Forum, onOpenOracle, "hub_jump_oracle")
                         ModuleShortcutChip("D1–D60 & Dashas", Icons.Filled.AutoGraph, onOpenCharts, "hub_jump_charts")
-                        ModuleShortcutChip("RAG Library", Icons.Filled.MenuBook, onOpenLibrary, "hub_jump_library")
+                        ModuleShortcutChip("RAG Library", Icons.AutoMirrored.Filled.MenuBook, onOpenLibrary, "hub_jump_library")
                         ModuleShortcutChip("Profile & Voice", Icons.Filled.Person, onOpenProfile, "hub_jump_profile")
                     }
                 }
@@ -441,7 +441,7 @@ fun ServerHubScreen(
                             enabled = serverState.isRunning && !isProbing,
                             modifier = Modifier.testTag("server_chat_send_button")
                         ) {
-                            Icon(Icons.Filled.Send, contentDescription = "Send query to in-app server", modifier = Modifier.size(18.dp))
+                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send query to in-app server", modifier = Modifier.size(18.dp))
                         }
                     }
                 }

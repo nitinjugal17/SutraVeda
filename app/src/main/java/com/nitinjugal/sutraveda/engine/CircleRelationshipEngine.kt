@@ -379,7 +379,7 @@ object CircleRelationshipEngine {
         if (members.isEmpty()) {
             val disp = "No Family or Colleague Members Saved Yet\n\n" +
                 "Open Profile → People & Circle to add your spouse, parents, kids, siblings, friends, colleagues, manager, or co-founders. " +
-                "All profiles and calculations are stored offline in your local Room database, and once added I can answer relationship, family harmony, and career teamwork questions automatically."
+                "All profiles and readings stay 100% private and offline on your device, and once added I can answer relationship, family harmony, and career teamwork questions automatically."
             val spoke = "You have not added any family members or colleagues yet. Open the Profile tab and add someone in People and Circle. Once saved locally, I can analyze your family harmony, marriage compatibility, and career teamwork right here offline."
             return disp to spoke
         }
@@ -465,7 +465,8 @@ object CircleRelationshipEngine {
 
         val disp = buildString {
             appendLine("$title for ${primary.fullName}")
-            appendLine("Linked from local Room database: ${overview.totalMembers} saved profiles")
+            val profileWord = if (overview.totalMembers == 1) "saved profile" else "saved profiles"
+            appendLine("Linked Circle: ${overview.totalMembers} $profileWord (private & offline)")
             appendLine()
             overview.familyHarmonyScore?.let { appendLine("• Family Harmony Index: $it/100 (${overview.familyCount} family members)") }
             overview.careerTeamScore?.let { appendLine("• Career & Team Synergy: $it/100 (${overview.careerCount} work connections)") }
@@ -484,7 +485,8 @@ object CircleRelationshipEngine {
         }.trim()
 
         val spoke = buildString {
-            append("Looking at your circle of ${overview.totalMembers} saved profiles for ${primary.fullName.substringBefore(' ')}. ")
+            val profileWord = if (overview.totalMembers == 1) "saved profile" else "saved profiles"
+            append("Looking at your circle of ${overview.totalMembers} $profileWord for ${primary.fullName.substringBefore(' ')}. ")
             overview.familyHarmonyScore?.let { append("Your overall family harmony index is $it out of 100. ") }
             overview.careerTeamScore?.let { append("Your career and colleague synergy is $it out of 100. ") }
             overview.strongestAlly?.let {
@@ -501,6 +503,14 @@ object CircleRelationshipEngine {
     }
 
     private fun matchByRoleKeyword(q: String, members: List<CircleMemberSnapshot>): CircleMemberSnapshot? {
+        // Plural / group queries should analyze the entire relevant circle instead of a single member
+        val groupKeywords = listOf(
+            "colleagues", "coworkers", "co-workers", "teammates", "team",
+            "parents", "kids", "children", "siblings", "friends", "relatives",
+            "family", "household", "everyone", "circle", "all members"
+        )
+        if (groupKeywords.any { q.contains(it) }) return null
+
         val roleMatchers: List<Pair<List<String>, List<RelationshipType>>> = listOf(
             listOf("spouse", "wife", "husband", "partner") to listOf(RelationshipType.SPOUSE),
             listOf("mom", "mother", "dad", "father", "parent") to listOf(RelationshipType.PARENT),

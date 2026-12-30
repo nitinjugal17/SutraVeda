@@ -111,6 +111,9 @@ data class KnowledgeChunkEntity(
     val isUserImported: Boolean = false,
     val folderPath: String = "/kb/jyotish/",
     val vectorJson: String = "[]",
+    val ayanamsha: String = "Lahiri / Chitrapaksha",
+    val chartSystem: String = "Sidereal Whole-Sign",
+    val sourceDataset: String = "BPHS / SutraVeda",
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -248,7 +251,7 @@ interface ChatDao {
         KnowledgeChunkEntity::class,
         ChatMessageEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class SutraDatabase : RoomDatabase() {
@@ -311,6 +314,14 @@ abstract class SutraDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_relationship_analyses_primaryProfileId` ON `relationship_analyses` (`primaryProfileId`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_relationship_analyses_memberProfileId` ON `relationship_analyses` (`memberProfileId`)")
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_relationship_analyses_primaryProfileId_memberProfileId_focusArea` ON `relationship_analyses` (`primaryProfileId`, `memberProfileId`, `focusArea`)")
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE knowledge_chunks ADD COLUMN ayanamsha TEXT NOT NULL DEFAULT 'Lahiri / Chitrapaksha'")
+                db.execSQL("ALTER TABLE knowledge_chunks ADD COLUMN chartSystem TEXT NOT NULL DEFAULT 'Sidereal Whole-Sign'")
+                db.execSQL("ALTER TABLE knowledge_chunks ADD COLUMN sourceDataset TEXT NOT NULL DEFAULT 'BPHS / SutraVeda'")
             }
         }
     }

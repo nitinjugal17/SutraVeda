@@ -98,18 +98,18 @@ fun RoomDatabaseStatusStrip(
         ) {
             Icon(
                 imageVector = Icons.Filled.Storage,
-                contentDescription = "Local Room database",
+                contentDescription = "Janma Patrika Vault",
                 tint = MaterialTheme.colorScheme.secondary,
                 modifier = Modifier.size(20.dp)
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Local Room Database Active (Offline)",
+                    text = com.nitinjugal.sutraveda.engine.LocalAppStrings.current.vaultTitle,
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSecondaryContainer
                 )
                 Text(
-                    text = "$profileCount profile${if (profileCount == 1) "" else "s"} • $cachedCount cached calc${if (cachedCount == 1) "" else "s"} • $knowledgeCount KB chunks",
+                    text = "$profileCount chart${if (profileCount == 1) "" else "s"} • $cachedCount prepared • $knowledgeCount Shastra verses",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -183,9 +183,9 @@ fun PeopleCircleCard(
                         tint = MaterialTheme.colorScheme.primary
                     )
                     Column {
-                        Text("People & Circle", style = MaterialTheme.typography.titleLarge)
+                        Text(com.nitinjugal.sutraveda.engine.LocalAppStrings.current.circleTitle, style = MaterialTheme.typography.titleLarge)
                         Text(
-                            text = "Family, partners, friends & colleagues (saved offline)",
+                            text = com.nitinjugal.sutraveda.engine.LocalAppStrings.current.circleSubtitle,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -200,7 +200,7 @@ fun PeopleCircleCard(
                 ) {
                     Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Add")
+                    Text(com.nitinjugal.sutraveda.engine.LocalAppStrings.current.addBtn)
                 }
             }
 
@@ -290,10 +290,18 @@ fun PeopleCircleCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 RelationshipType.CATEGORIES.forEach { cat ->
+                    val s = com.nitinjugal.sutraveda.engine.LocalAppStrings.current
+                    val catLabel = when (cat) {
+                        "All" -> s.allLabel
+                        "Family" -> s.catFamily
+                        "Career / Work" -> s.catWork
+                        "Social" -> s.catSocial
+                        else -> cat
+                    }
                     FilterChip(
                         selected = selectedCategory == cat,
                         onClick = { selectedCategory = cat },
-                        label = { Text(cat, style = MaterialTheme.typography.labelSmall) },
+                        label = { Text(catLabel, style = MaterialTheme.typography.labelSmall) },
                         modifier = Modifier.testTag("circle_cat_${cat.lowercase().replace(" / ", "_").replace(" ", "_")}")
                     )
                 }
@@ -349,7 +357,7 @@ fun PeopleCircleCard(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     if (p.isPrimary) {
-                                        CircleTinyPill("Active", MaterialTheme.colorScheme.primary)
+                                        CircleTinyPill(com.nitinjugal.sutraveda.engine.LocalAppStrings.current.activeLabel, MaterialTheme.colorScheme.primary)
                                     }
                                 }
                                 Text(
@@ -361,7 +369,7 @@ fun PeopleCircleCard(
                                 )
                                 if (cache != null) {
                                     Text(
-                                        text = "Cached: ${cache.lagnaSign} Lagna • ${cache.moonSign} Moon • M${cache.moolank}/B${cache.bhagyank}",
+                                        text = "${com.nitinjugal.sutraveda.engine.LocalAppStrings.current.savedPrefix}: ${cache.lagnaSign} Lagna • ${cache.moonSign} Moon • M${cache.moolank}/B${cache.bhagyank}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.secondary,
                                         maxLines = 1,
@@ -406,7 +414,7 @@ fun PeopleCircleCard(
                                     TextButton(
                                         onClick = { onAskOracleAboutCircle("Give my full 4-science reading", null) }
                                     ) {
-                                        Text("Ask Oracle", style = MaterialTheme.typography.labelMedium)
+                                        Text(com.nitinjugal.sutraveda.engine.LocalAppStrings.current.askOracleBtn, style = MaterialTheme.typography.labelMedium)
                                     }
                                 }
                             }
@@ -454,7 +462,7 @@ fun PeopleCircleCard(
         AlertDialog(
             onDismissRequest = { pendingDeleteProfile = null },
             title = { Text("Remove ${target.fullName}?") },
-            text = { Text("This removes their birth profile and cached calculations from your local Room database.") },
+            text = { Text("This removes their birth chart and readings from your device's Patrika Vault.") },
             confirmButton = {
                 Button(onClick = {
                     onDeleteMember(target.id)
@@ -663,16 +671,17 @@ private fun AddEditMemberDialog(
 
     if (showCityPicker) {
         CityMapPickerDialog(
-            searchResults = citySearchResults,
-            isSearching = isSearchingCities,
+            initialCity = cityName,
             initialLat = latText.toDoubleOrNull() ?: 28.6139,
             initialLon = lonText.toDoubleOrNull() ?: 77.2090,
-            initialCityName = cityName,
+            initialTz = tzText.toDoubleOrNull() ?: 5.5,
+            cityResults = citySearchResults,
+            isSearching = isSearchingCities,
             onSearchQueryChange = onSearchCities,
-            onSelectCity = { city ->
+            onSelectLocation = { city ->
                 cityName = city.name
-                latText = String.format("%.4f", city.latitude)
-                lonText = String.format("%.4f", city.longitude)
+                latText = String.format(java.util.Locale.US, "%.4f", city.latitude)
+                lonText = String.format(java.util.Locale.US, "%.4f", city.longitude)
                 tzText = city.timezoneOffsetHours.toString()
                 showCityPicker = false
             },

@@ -254,9 +254,9 @@ object VargaReferenceData {
         val m = floor((spanDeg - d) * 60.0 + 1e-6).toInt()
         val s = floor(((spanDeg - d) * 60.0 - m) * 60.0 + 0.5).toInt()
         return when {
-            s > 0 && d == 0 -> String.format("%d'%02d\"", m, s)
-            s > 0 -> String.format("%d°%02d'%02d\"", d, m, s)
-            else -> String.format("%d°%02d'", d, m)
+            s > 0 && d == 0 -> String.format(java.util.Locale.US, "%d'%02d\"", m, s)
+            s > 0 -> String.format(java.util.Locale.US, "%d°%02d'%02d\"", d, m, s)
+            else -> String.format(java.util.Locale.US, "%d°%02d'", d, m)
         }
     }
 
@@ -329,7 +329,7 @@ object VargaReferenceData {
         val norm = ((deg % 30.0) + 30.0) % 30.0
         val d = floor(norm).toInt()
         val m = floor((norm - d) * 60.0).toInt().coerceIn(0, 59)
-        return String.format("%02d°%02d'", d, m)
+        return String.format(java.util.Locale.US, "%02d°%02d'", d, m)
     }
 
     fun computeVargaDegree(natalDegInSign: Double, divisor: Int): Double {

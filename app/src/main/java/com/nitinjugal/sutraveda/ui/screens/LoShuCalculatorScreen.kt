@@ -90,11 +90,12 @@ fun LoShuCalculatorScreen(
     val defaultDay = initialProfile?.day ?: 15
     val defaultMonth = initialProfile?.month ?: 8
     val defaultYear = initialProfile?.year ?: 1994
+    val profileKey = initialProfile?.signatureKey()
 
-    var nameInput by remember { mutableStateOf(defaultName) }
-    var dayInput by remember { mutableStateOf(defaultDay.toString()) }
-    var monthInput by remember { mutableStateOf(defaultMonth.toString()) }
-    var yearInput by remember { mutableStateOf(defaultYear.toString()) }
+    var nameInput by remember(profileKey) { mutableStateOf(defaultName) }
+    var dayInput by remember(profileKey) { mutableStateOf(defaultDay.toString()) }
+    var monthInput by remember(profileKey) { mutableStateOf(defaultMonth.toString()) }
+    var yearInput by remember(profileKey) { mutableStateOf(defaultYear.toString()) }
     var isMale by remember { mutableStateOf(true) }
     var includeKua by remember { mutableStateOf(false) }
 

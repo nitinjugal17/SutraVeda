@@ -228,7 +228,7 @@ fun VimshottariDashaTreeCard(
                                     }
                                 }
                                 Text(
-                                    text = "${maha.startDateStr} – ${maha.endDateStr} (${String.format("%.1f", maha.durationYears)} yrs)",
+                                    text = "${maha.startDateStr} – ${maha.endDateStr} (${String.format(java.util.Locale.US, "%.1f", maha.durationYears)} yrs)",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -286,7 +286,7 @@ fun VimshottariDashaTreeCard(
                                                         color = if (antar.isCurrent) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface
                                                     )
                                                     Text(
-                                                        text = "${antar.startDateStr} – ${antar.endDateStr} (${String.format("%.1f", antar.durationMonths)} mo)",
+                                                        text = "${antar.startDateStr} – ${antar.endDateStr} (${String.format(java.util.Locale.US, "%.1f", antar.durationMonths)} mo)",
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )

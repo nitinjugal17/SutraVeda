@@ -1,7 +1,11 @@
 package com.nitinjugal.sutraveda.ui.screens
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.pm.PackageManager
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -40,23 +44,30 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.PersonOutline
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -65,6 +76,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -118,6 +130,13 @@ fun OracleChatScreen(
     onOpenProfile: () -> Unit,
     modifier: Modifier = Modifier,
     knowledgeChunkCount: Int = 0,
+    circleMembers: List<BirthProfile> = emptyList(),
+    focusedMemberId: Long? = null,
+    onSelectFocusedMember: (Long?) -> Unit = {},
+    oracleLanguage: com.nitinjugal.sutraveda.engine.OracleLanguage = com.nitinjugal.sutraveda.engine.OracleLanguage.ENGLISH,
+    onSelectOracleLanguage: (com.nitinjugal.sutraveda.engine.OracleLanguage) -> Unit = {},
+    onToggleTranslateAppUi: () -> Unit = {},
+    onToggleSimpleMode: () -> Unit = {},
     onSendScopedQuery: (query: String, modeLabel: String, domainFilter: String?) -> Unit = { q, _, _ -> onSendQuery(q) },
     onStartScopedListening: (domainFilter: String?) -> Unit = { _ -> onStartListening() },
     onRecheckVoice: () -> Unit = {},
@@ -127,8 +146,11 @@ fun OracleChatScreen(
     onWaveStyleChange: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val strings = com.nitinjugal.sutraveda.engine.LocalAppStrings.current
     var inputText by remember { mutableStateOf("") }
     var showVoiceAssistant by rememberSaveable { mutableStateOf(false) }
+    var showLanguagePicker by rememberSaveable { mutableStateOf(false) }
+    var showClearChatConfirm by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     val micPermissionLauncher = rememberLauncherForActivityResult(
@@ -145,22 +167,45 @@ fun OracleChatScreen(
         }
     }
 
-    val quickPrompts = remember {
-        listOf(
-            "Full 4-Science Reading",
-            "How did you calculate this?",
-            "Birth-time sensitivity",
-            "Career & job outlook",
-            "Love & marriage D9",
-            "Wealth & money flow",
-            "Check Saturn Gochar transit",
-            "My active Dasha period",
-            "Ashtakavarga 337 points",
-            "Lo Shu missing remedies",
-            "Palm & mount synergy",
-            "Face reading explained",
-            "Health & remedies"
-        )
+    val focusedMember = remember(circleMembers, focusedMemberId) {
+        focusedMemberId?.let { id -> circleMembers.firstOrNull { it.id == id } }
+    }
+
+    val quickPrompts = remember(focusedMember, circleMembers.size, oracleLanguage) {
+        if (focusedMember != null) {
+            val first = focusedMember.fullName.substringBefore(' ').ifBlank { focusedMember.relationship }
+            listOf(
+                "Full compatibility with $first",
+                "Career & teamwork with $first",
+                "Family & emotional bond with $first",
+                "Communication tips with $first",
+                "Shared Dasha timing with $first"
+            )
+        } else if (oracleLanguage != com.nitinjugal.sutraveda.engine.OracleLanguage.ENGLISH) {
+            com.nitinjugal.sutraveda.engine.OracleLanguageEngine.quickPromptsFor(oracleLanguage)
+        } else {
+            buildList {
+                if (circleMembers.isNotEmpty()) {
+                    add("Family prediction & harmony")
+                    add("Colleagues & career synergy")
+                }
+                add("Full Chatur-Vidya Reading")
+                add("Past, present & future")
+                add("Lal Kitab & Rin remedies")
+                add("How did you calculate this?")
+                add("Birth-time sensitivity")
+                add("Career & job outlook")
+                add("Love & marriage D9")
+                add("Wealth & money flow")
+                add("Check Saturn Gochar transit")
+                add("My active Dasha period")
+                add("Sarvashtakavarga strength")
+                add("Lo Shu missing remedies")
+                add("Palm & mount synergy")
+                add("Face reading explained")
+                add("Health & remedies")
+            }
+        }
     }
 
     Column(
@@ -178,7 +223,7 @@ fun OracleChatScreen(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "SutraVeda Oracle",
+                    text = strings.oracleTitle,
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onBackground
                 )
@@ -194,9 +239,8 @@ fun OracleChatScreen(
                     )
                     Text(
                         text = buildString {
-                            append("Offline RAG")
-                            if (summary != null) append(" • ${summary.totalParallelMs} ms")
-                            if (voiceStatus.offlineVoiceCount > 0) append(" • ${voiceStatus.offlineVoiceCount} local voices")
+                            append(strings.oracleSubtitle)
+                            if (voiceStatus.offlineVoiceCount > 0) append(" • ${voiceStatus.offlineVoiceCount} Voices")
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -207,8 +251,36 @@ fun OracleChatScreen(
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(50))
+                        .clickable { showLanguagePicker = true }
+                        .testTag("oracle_language_button")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Language,
+                            contentDescription = "Choose offline Oracle language",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = oracleLanguage.shortChip,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            maxLines = 1
+                        )
+                    }
+                }
                 Surface(
                     color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
                     shape = RoundedCornerShape(50),
@@ -230,7 +302,7 @@ fun OracleChatScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "Voice",
+                            text = strings.voiceButton,
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSecondaryContainer
                         )
@@ -256,7 +328,7 @@ fun OracleChatScreen(
                 }
                 if (messages.isNotEmpty()) {
                     IconButton(
-                        onClick = onClearChat,
+                        onClick = { showClearChatConfirm = true },
                         modifier = Modifier.testTag("clear_chat_button")
                     ) {
                         Icon(
@@ -270,37 +342,48 @@ fun OracleChatScreen(
         }
 
         // Linked Profile Proof Strip
-        if (profile != null) {
-            Surface(
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 6.dp)
-                    .testTag("oracle_linked_profile_badge")
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp).fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.PersonOutline,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = "Linked: ${profile.fullName} • ${profile.formattedDate()} • ${profile.formattedTime()} • ${profile.cityName}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                if (profile != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("oracle_linked_profile_badge")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PersonOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = buildString {
+                                    append("${strings.linkedPrefix}: ${profile.fullName} • ${profile.formattedDate()} • ${profile.cityName}")
+                                    if (circleMembers.isNotEmpty()) {
+                                        append(" • +${circleMembers.size}")
+                                    }
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(8.dp))
                 }
+                SimpleModeToggleChip(onToggle = onToggleSimpleMode)
             }
-        }
 
         // Scrollable Messages / Empty Welcome Hero
         LazyColumn(
@@ -311,6 +394,12 @@ fun OracleChatScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item(key = "oracle_daily_shloka") {
+                ItihasaShlokaBanner(
+                    topic = focusedMember?.let { "friends" } ?: "opening",
+                    mahadashaPlanet = summary?.jyotish?.currentMahadasha.orEmpty()
+                )
+            }
             if (messages.isEmpty()) {
                 item {
                     WelcomeHeroCard(
@@ -331,6 +420,61 @@ fun OracleChatScreen(
                     onStop = onStopSpeaking
                 )
             }
+        }
+
+        // Circle Member Focus Pills Row (Family, Friends, Colleagues)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (circleMembers.isNotEmpty()) {
+                FilterChip(
+                    selected = focusedMemberId == null,
+                    onClick = { onSelectFocusedMember(null) },
+                    label = { Text("${strings.allCircleLabel} (${circleMembers.size + 1})", style = MaterialTheme.typography.labelSmall) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.Group,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    },
+                    modifier = Modifier.testTag("oracle_focus_all_circle")
+                )
+                circleMembers.forEach { member ->
+                    val firstName = member.fullName.substringBefore(' ').ifBlank { member.relationship }
+                    FilterChip(
+                        selected = focusedMemberId == member.id,
+                        onClick = {
+                            onSelectFocusedMember(if (focusedMemberId == member.id) null else member.id)
+                        },
+                        label = { Text("$firstName (${member.relationship})", style = MaterialTheme.typography.labelSmall) },
+                        modifier = Modifier.testTag("oracle_focus_member_${member.id}")
+                    )
+                }
+            }
+            AssistChip(
+                onClick = onOpenProfile,
+                label = {
+                    Text(
+                        text = if (circleMembers.isEmpty()) strings.addCircleChip else strings.circleChip,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp)
+                    )
+                },
+                modifier = Modifier.testTag("oracle_add_circle_member_chip")
+            )
         }
 
         // Prompt Chips Row
@@ -448,7 +592,11 @@ fun OracleChatScreen(
                     onValueChange = { inputText = it },
                     placeholder = {
                         Text(
-                            text = "Ask offline across 4 sciences...",
+                            text = if (focusedMember != null) {
+                                "Ask about ${focusedMember.fullName.substringBefore(' ')} (${focusedMember.relationship})..."
+                            } else {
+                                com.nitinjugal.sutraveda.engine.OracleLanguageEngine.composerPlaceholder(oracleLanguage)
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -503,6 +651,88 @@ fun OracleChatScreen(
         }
     }
 
+    if (showLanguagePicker) {
+        AlertDialog(
+            onDismissRequest = { showLanguagePicker = false },
+            title = { Text(strings.languageDialogTitle) },
+            text = {
+                androidx.compose.foundation.lazy.LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("language_picker_list")
+                ) {
+                    item(key = "translate_ui_switch_row") {
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(strings.translateUiTitle, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                                    Text(strings.translateUiDesc, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                androidx.compose.material3.Switch(
+                                    checked = voiceSettings.translateAppUi,
+                                    onCheckedChange = { onToggleTranslateAppUi() },
+                                    modifier = Modifier.testTag("dialog_switch_translate_ui")
+                                )
+                            }
+                        }
+                    }
+                    val grouped = com.nitinjugal.sutraveda.engine.OracleLanguage.entries.groupBy { it.group }
+                    grouped.forEach { (groupName, langs) ->
+                        item(key = "hdr_$groupName") {
+                            Text(
+                                text = groupName,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(top = 6.dp)
+                            )
+                        }
+                        items(langs, key = { it.id }) { lang ->
+                            val isSel = lang == oracleLanguage
+                            Surface(
+                                color = if (isSel) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        onSelectOracleLanguage(lang)
+                                        showLanguagePicker = false
+                                    }
+                                    .testTag("select_lang_${lang.id}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(lang.nativeName, style = MaterialTheme.typography.titleSmall, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium)
+                                        Text("${lang.englishName} • ${lang.regionNote}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Text(
+                                        text = if (isSel) "✓ ${strings.activeLabel}" else lang.bcp47Tag,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showLanguagePicker = false }) { Text(strings.closeLabel) }
+            }
+        )
+    }
+
     if (showVoiceAssistant) {
         VoiceAssistantScreen(
             profile = profile,
@@ -523,7 +753,33 @@ fun OracleChatScreen(
             onSpeechRateChange = onSpeechRateChange,
             onSpeechPitchChange = onSpeechPitchChange,
             onWaveStyleChange = onWaveStyleChange,
-            onClearChat = onClearChat
+            onClearChat = { showClearChatConfirm = true }
+        )
+    }
+
+    if (showClearChatConfirm) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showClearChatConfirm = false },
+            title = { Text("Clear Conversation?") },
+            text = { Text("This removes your saved Oracle chat messages on this device. Your birth profiles and charts remain completely safe.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        showClearChatConfirm = false
+                        onClearChat()
+                    },
+                    modifier = Modifier.testTag("confirm_clear_chat_button")
+                ) {
+                    Text("Clear")
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = { showClearChatConfirm = false }
+                ) {
+                    Text("Cancel")
+                }
+            }
         )
     }
 }
@@ -681,6 +937,7 @@ private fun ChatMessageBubble(
         SutraViewModel.parseCitations(message.citationsJson)
     }
     var showCitations by remember { mutableStateOf(false) }
+    val context = LocalContext.current
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -725,7 +982,10 @@ private fun ChatMessageBubble(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = if (message.isUser) message.modeLabel else (message.activeToolName ?: "Local RAG"),
+                        text = com.nitinjugal.sutraveda.engine.AppLocalization.localizedBadge(
+                            if (message.isUser) message.modeLabel else message.activeToolName,
+                            com.nitinjugal.sutraveda.engine.LocalAppStrings.current
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = if (message.isUser) {
                             MaterialTheme.colorScheme.onPrimaryContainer
@@ -737,22 +997,39 @@ private fun ChatMessageBubble(
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     if (!message.isUser) {
-                        IconButton(
-                            onClick = { if (isSpeakingThis) onStop() else onSpeak() },
-                            modifier = Modifier.testTag("tts_play_button_${message.id}")
-                        ) {
-                            Icon(
-                                imageVector = if (isSpeakingThis) Icons.Filled.Stop else Icons.AutoMirrored.Filled.VolumeUp,
-                                contentDescription = stringResource(
-                                    if (isSpeakingThis) R.string.cd_tts_stop else R.string.cd_tts_play
-                                ),
-                                tint = if (isSpeakingThis) {
-                                    MaterialTheme.colorScheme.secondary
-                                } else {
-                                    MaterialTheme.colorScheme.primary
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(ClipData.newPlainText("SutraVeda Reading", message.text))
+                                    Toast.makeText(context, "Reading copied", Toast.LENGTH_SHORT).show()
                                 },
-                                modifier = Modifier.size(18.dp)
-                            )
+                                modifier = Modifier.testTag("copy_reading_button_${message.id}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.ContentCopy,
+                                    contentDescription = "Copy reading",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { if (isSpeakingThis) onStop() else onSpeak() },
+                                modifier = Modifier.testTag("tts_play_button_${message.id}")
+                            ) {
+                                Icon(
+                                    imageVector = if (isSpeakingThis) Icons.Filled.Stop else Icons.AutoMirrored.Filled.VolumeUp,
+                                    contentDescription = stringResource(
+                                        if (isSpeakingThis) R.string.cd_tts_stop else R.string.cd_tts_play
+                                    ),
+                                    tint = if (isSpeakingThis) {
+                                        MaterialTheme.colorScheme.secondary
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    },
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -784,7 +1061,7 @@ private fun ChatMessageBubble(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "${citations.size} local Shastra citations",
+                            text = "${citations.size} ${com.nitinjugal.sutraveda.engine.LocalAppStrings.current.shastraReferencesLabel}",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -898,7 +1175,7 @@ private fun VoiceActivityBanner(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (isListening) "Listening Offline (STT)..." else "Speaking Offline (TTS)...",
+                    text = if (isListening) com.nitinjugal.sutraveda.engine.LocalAppStrings.current.listeningLabel else com.nitinjugal.sutraveda.engine.LocalAppStrings.current.speakingLabel,
                     style = MaterialTheme.typography.labelLarge,
                     color = accent
                 )
